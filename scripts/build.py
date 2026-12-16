@@ -76,11 +76,13 @@ def build_apt(debs, config, url, site):
                     served.add(package["Filename"])
             index.write_text("\n".join(mine), encoding="utf-8")
             run("gzip", "--keep", "--no-name", "-9", "Packages", cwd=index.parent)
-            # By their sum too: lists that change while a computer reads them do not mix.
+            # By their sum too: lists that change while a computer reads them do not mix. apt asks by
+            # the strongest sum of Release, which is SHA512.
             for file in (index, index.with_suffix(".gz")):
-                copies = index.parent / "by-hash" / "SHA256"
-                copies.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(file, copies / hashlib.sha256(file.read_bytes()).hexdigest())
+                for kind in ("SHA256", "SHA512"):
+                    copies = index.parent / "by-hash" / kind
+                    copies.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(file, copies / hashlib.new(kind, file.read_bytes()).hexdigest())
         about = {
             "Origin": config["name"],
             "Label": config["name"],

@@ -88,8 +88,15 @@ if [ "$kind" = apt ]; then
 fi
 
 serve new
-refresh
-if [ "$kind" = apt ]; then apt-get upgrade -y; else pacman -Su --noconfirm; fi
+refresh 2>&1 | tee /tmp/told
+if [ "$kind" = apt ]; then
+  # apt asks for a list by its sum first, and passes over it ("Ign") when it is not there.
+  ! grep -E '^Ign:.*localhost' /tmp/told || { echo "FAILED: a list is not there by its sum" >&2; exit 1; }
+  echo "ok: the lists are there by their sum"
+  apt-get upgrade -y
+else
+  pacman -Su --noconfirm
+fi
 expect trial-everywhere 2.0-1 "brought up to date with the system"
 
 # From here on version 3.0 is given out in ways that must not be believed.

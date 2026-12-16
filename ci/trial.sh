@@ -57,6 +57,13 @@ else
     for list in $(cd trial/last && find apt/dists -path "*binary*" -type f) ; do
       mkdir -p "trial/changed-list/$(dirname "$list")"; cp "trial/last/$list" "trial/changed-list/$list"
     done
+    # Where apt looks first too: under the sum of the list of 2.0, or it would find the right one.
+    for list in $(cd trial/new && find apt/dists -name "Packages*" -type f); do
+      for kind in 256 512; do
+        sum=$("sha${kind}sum" "trial/new/$list" | cut -d" " -f1)
+        cp "trial/last/$list" "trial/changed-list/$(dirname "$list")/by-hash/SHA$kind/$sum"
+      done
+    done
     cp trial/last/apt/pool/* trial/changed-list/apt/pool/
     for dir in x86_64 aarch64; do
       cp trial/last/arch/$dir/*.pkg.tar.zst* trial/last/arch/$dir/drsprojects.db trial/last/arch/$dir/drsprojects.files \
