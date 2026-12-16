@@ -7,6 +7,10 @@ name = "drsprojects"
 # change lightly.
 url = "https://packages.drsprojects.app"
 
+# The releases of Fedora served. A package made for one of them has it at the end of its release,
+# 1.0-1.fc45; one with no such ending goes to all of them.
+fedora = ["44", "45"]
+
 # The releases of Debian and Ubuntu served, by codename, and how the version of a package made for
 # one of them ends: 1.0-1~debian13. A package with no such ending goes to all of them.
 [suites]

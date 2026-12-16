@@ -7,6 +7,8 @@
 #   ci/trial.sh <folder> <package>...     with the packages scripts/collect.py put in a folder:
 #                                         installs those named
 #
+# IMAGES="fedora:45 debian:trixie" ci/trial.sh tries only those.
+#
 # Needs podman or docker, and python3. What it makes is in trial/, which it empties first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,7 +16,7 @@ cd "$(dirname "$0")/.."
 engine=$(command -v podman || command -v docker)
 port=8099
 url="http://localhost:$port"
-images=(debian:trixie ubuntu:24.04 ubuntu:26.04 archlinux:latest)
+read -ra images <<<"${IMAGES:-debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:44 fedora:45 archlinux:latest}"
 
 rm -rf trial
 mkdir trial
@@ -44,10 +46,10 @@ else
   make_site new trial/packages-2.0 key
   make_site last trial/packages-3.0 key
 
-  # Version 3.0 signed by someone else, who gives out our public key.
+  # Version 3.0 signed by someone else, who gives out their own key in place of ours.
   tool scripts/build.py trial/packages-3.0 trial/other-key --url "$url" --key trial/stranger.asc
   SIGNING_KEY=$(cat trial/stranger/ci.secret.asc) tool scripts/sign.sh trial/other-key
-  cp trial/last/drsprojects.* trial/last/index.html trial/other-key/
+  cp trial/last/index.html trial/other-key/
   # With no signature at all.
   tool scripts/build.py trial/packages-3.0 trial/no-signature --url "$url" --key trial/key.asc
   # Signed 2.0, with the lists of 3.0 put in.
@@ -69,8 +71,14 @@ else
       cp trial/last/arch/$dir/*.pkg.tar.zst* trial/last/arch/$dir/drsprojects.db trial/last/arch/$dir/drsprojects.files \
         trial/changed-list/arch/$dir/
     done
+    # Those of dnf have their own sum in the name: what is in them changes, and the name stays.
+    for list in $(cd trial/new && find rpm -path "*/repodata/*-*"); do
+      cp "trial/last/$(dirname "$list")"/*-"${list##*-}" "trial/changed-list/$list"
+    done
+    cp trial/last/rpm/pool/* trial/changed-list/rpm/pool/
     cp -r trial/last trial/changed-package
-    for file in trial/changed-package/apt/pool/*.deb trial/changed-package/arch/*/*.pkg.tar.zst; do
+    for file in trial/changed-package/apt/pool/*.deb trial/changed-package/arch/*/*.pkg.tar.zst \
+      trial/changed-package/rpm/pool/*.rpm; do
       # One byte, and the size stays the same: only the sums and the signatures can tell.
       printf x | dd of="$file" bs=1 seek=100 conv=notrunc status=none
     done'

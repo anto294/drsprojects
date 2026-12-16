@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Makes the repository, for apt and for pacman, and its page, from a folder of packages.
+"""Makes the repository, for apt, for dnf and for pacman, and its page, from a folder of packages.
 
     scripts/build.py packages site [--url http://localhost:8099]
 
 Nothing is signed here: scripts/sign.sh does it, and only that sees the key. It runs on Debian, with
-apt-utils (apt-ftparchive), dpkg, pacman-package-manager and makepkg (repo-add): ci/Containerfile.
+apt-utils (apt-ftparchive), dpkg, createrepo-c, rpm, pacman-package-manager and makepkg (repo-add):
+ci/Containerfile.
 """
 
 import argparse
@@ -16,6 +17,7 @@ import shutil
 import string
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -23,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The architectures, by the name each family gives them.
 DEBIAN = ["amd64", "arm64"]
+FEDORA = ["x86_64", "aarch64"]
 ARCH = ["x86_64", "aarch64"]
 
 # A version made for one release of a distribution: 1.0-1~debian13.
@@ -107,6 +110,53 @@ def build_apt(debs, config, url, site):
     return [fields(p) for p in paragraphs]
 
 
+def fedoras_of(release, fedoras):
+    """The releases of Fedora a package goes to, by how its own release ends."""
+    found = re.search(r"\.fc([0-9]+)$", release)
+    return [fedora for fedora in fedoras if not found or fedora == found[1]]
+
+
+def build_rpm(rpms, config, url, site):
+    """The repository for dnf: every package once in pool/, and the lists of each release of Fedora."""
+    pool = site / "rpm" / "pool"
+    pool.mkdir(parents=True)
+    packages = []
+    for rpm in rpms:
+        shutil.copy2(rpm, pool)
+        told = run("rpm", "-qp", "--nosignature", "--queryformat", "%{RELEASE} %{ARCH}", str(rpm)).split()
+        packages.append({"file": rpm.name, "fedoras": fedoras_of(told[0], config["fedora"]), "architecture": told[1]})
+    if left := [p["file"] for p in packages if not p["fedoras"] or p["architecture"] not in (*FEDORA, "noarch")]:
+        sys.exit(f"for no release of Fedora of repository.toml: {', '.join(left)}")
+    for fedora in config["fedora"]:
+        for architecture in FEDORA:
+            folder = site / "rpm" / "fedora" / fedora / architecture
+            folder.mkdir(parents=True)
+            mine = [
+                p["file"]
+                for p in packages
+                if fedora in p["fedoras"] and p["architecture"] in (architecture, "noarch")
+            ]
+            # The packages are not beside their list: it says where they are.
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8") as names:
+                names.write("".join(f"{name}\n" for name in mine))
+                names.flush()
+                run(
+                    "createrepo_c", "--quiet", "--general-compress-type", "gz", "--pkglist", names.name,
+                    "--baseurl", f"{url}/rpm/pool/", "--outputdir", str(folder), str(pool),
+                )
+        # The packages are as their application published them, with no signature of ours: it is on
+        # the list, which has their sums, as for apt. The key is the one the computer has, not the
+        # one of the site, or who changes the site could give out theirs. A repository that cannot be
+        # reached does not stop the updates of the system.
+        (site / "rpm" / "fedora" / f"{fedora}.repo").write_text(
+            f"[{config['name']}]\nname={config['name']}\nbaseurl={url}/rpm/fedora/$releasever/$basearch\n"
+            f"enabled=1\nrepo_gpgcheck=1\ngpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-{config['name']}\n"
+            "skip_if_unavailable=1\n",
+            encoding="utf-8",
+        )
+    return packages
+
+
 def build_arch(packages, config, site):
     """The repository for pacman: a folder for each architecture, with its packages and their list."""
     names = set()
@@ -132,7 +182,7 @@ def build_arch(packages, config, site):
         sys.exit(f"for no architecture served: {', '.join(sorted(left))}")
 
 
-def build_page(apps, debian, config, url, key, site):
+def build_page(apps, debian, rpms, config, url, key, site):
     """The page, with what there is and how to use it."""
     escape = html.escape
     rows = []
@@ -144,6 +194,8 @@ def build_page(apps, debian, config, url, key, site):
             for suite in suites_of(package["Version"], config["suites"])
         }
         systems = [suite["name"] for codename, suite in config["suites"].items() if codename in suites]
+        fedoras = {fedora for package in rpms if package["file"] in app["files"] for fedora in package["fedoras"]}
+        systems += [f"Fedora {fedora}" for fedora in config["fedora"] if fedora in fedoras]
         if any(name.endswith(".pkg.tar.zst") for name in app["files"]):
             systems.append("Arch Linux")
         rows.append(
@@ -157,6 +209,7 @@ def build_page(apps, debian, config, url, key, site):
         fingerprint=fingerprint(key),
         apps="\n".join(rows) or '<tr><td colspan="3">Nothing yet.</td></tr>',
         debian=", ".join(suite["name"] for suite in config["suites"].values()),
+        fedora=", ".join(f"Fedora {fedora}" for fedora in config["fedora"]),
         example=escape(apps[0]["name"]) if apps else "NAME",
     )
     (site / "index.html").write_text(page, encoding="utf-8")
@@ -186,14 +239,15 @@ def main():
 
     apps = json.loads((args.packages / "apps.json").read_text(encoding="utf-8"))
     debian = build_apt(sorted(args.packages.glob("*.deb")), config, url, args.site)
+    rpms = build_rpm(sorted(args.packages.glob("*.rpm")), config, url, args.site)
     build_arch(sorted(args.packages.glob("*.pkg.tar.zst")), config, args.site)
     shutil.copy2(args.key, args.site / f"{config['name']}.asc")
     run("gpg", "--batch", "--yes", "--dearmor", "--output", str(args.site / f"{config['name']}.gpg"), str(args.key))
-    build_page(apps, debian, config, url, args.key, args.site)
+    build_page(apps, debian, rpms, config, url, args.key, args.site)
     # GitHub Pages would pass the files through its own generator of sites.
     (args.site / ".nojekyll").touch()
     print(f"{args.site}: {len(list(args.packages.glob('*.deb')))} packages for apt, "
-          f"{len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman")
+          f"{len(rpms)} for dnf, {len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman")
 
 
 if __name__ == "__main__":

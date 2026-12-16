@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$name: packages for Debian, Ubuntu and Arch Linux</title>
-<meta name="description" content="The applications of $name, installed and kept up to date by apt and pacman.">
+<title>$name: packages for Debian, Ubuntu, Fedora and Arch Linux</title>
+<meta name="description" content="The applications of $name, installed and kept up to date by apt, dnf and pacman.">
 <style>
 :root { --bg: #0b0e13; --surface: #12161d; --border: #252c37; --text: #e6e9ee; --muted: #9aa5b4; --accent: #4f9dff; }
 @media (prefers-color-scheme: light) {
@@ -50,6 +50,21 @@ fi</code></pre>
 <p>Then install what you want, for example:</p>
 <pre><code>sudo apt install $example</code></pre>
 
+<h2>$fedora</h2>
+<p>Open a terminal and paste these lines. They add the repository, once.</p>
+<pre id="dnf"><code>. /etc/os-release
+if repo=$$(curl -fsS $url/rpm/$$ID/$$VERSION_ID.repo); then
+  curl -fsS $url/$name.asc | sudo tee /etc/pki/rpm-gpg/RPM-GPG-KEY-$name &gt; /dev/null
+  echo "$$repo" | sudo tee /etc/yum.repos.d/$name.repo
+else
+  echo "Not added: there is nothing here for $$PRETTY_NAME, or the site cannot be reached."
+fi</code></pre>
+<p>Then install what you want, for example with the line below. The first time, dnf shows the key and
+asks whether to trust it: its fingerprint must be the one <a href="#key">at the end of this page</a>.
+It also says that it skipped the checks of the packages: what is signed is their list, which has the
+sum of each one, and dnf does check that.</p>
+<pre><code>sudo dnf install $example</code></pre>
+
 <h2>Arch Linux</h2>
 <p>The first lines add the repository, once.</p>
 <pre id="pacman"><code>curl -sSo /tmp/$name.asc $url/$name.asc
@@ -60,14 +75,17 @@ sudo pacman -Syu</code></pre>
 <p>Then install what you want, for example:</p>
 <pre><code>sudo pacman -S $example</code></pre>
 
-<h2>The key</h2>
-<p>Everything here is signed, and apt and pacman refuse what is not. The fingerprint of the key is
+<h2 id="key">The key</h2>
+<p>Everything here is signed, and apt, dnf and pacman refuse what is not. The fingerprint of the key is
 <code>$fingerprint</code>.</p>
 
 <h2>Removing it</h2>
 <p>On Debian and Ubuntu:</p>
 <pre id="apt-remove"><code>sudo rm /etc/apt/sources.list.d/$name.sources /etc/apt/keyrings/$name.gpg
 sudo apt update</code></pre>
+<p>On Fedora:</p>
+<pre id="dnf-remove"><code>sudo rm /etc/yum.repos.d/$name.repo
+sudo rm /etc/pki/rpm-gpg/RPM-GPG-KEY-$name</code></pre>
 <p>On Arch Linux, take the lines of <code>[$name]</code> out of <code>/etc/pacman.conf</code>, then:</p>
 <pre><code>sudo pacman-key --delete $fingerprint</code></pre>
 <p>What you installed stays, without updates.</p>

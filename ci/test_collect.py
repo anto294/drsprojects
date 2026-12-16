@@ -60,6 +60,11 @@ class Collect(unittest.TestCase):
     def test_the_packages_of_a_release_are_taken_and_nothing_else_of_it(self):
         self.assertEqual(self.collect(), (0, ["app_1.0-1_amd64.deb", "apps.json"]))
 
+    def test_the_rpm_packages_of_other_distributions_are_left_out(self):
+        ours = ["app-1.0-1.fc45.x86_64.rpm", "app-1.0-1.noarch.rpm", "app-1.0-1.x86_64.rpm"]
+        others = ["app-1.0-1.leap16.0.x86_64.rpm", "app-1.0-1.tumbleweed.x86_64.rpm", "app-1.0-1.src.rpm"]
+        self.assertEqual(self.collect(assets=(*ours, *others)), (0, sorted([*ours, "apps.json"])))
+
     def test_the_page_of_an_application_is_the_one_told_or_else_its_repository(self):
         self.collect(page="https://example.org/app/")
         self.assertEqual(self.told[0]["page"], "https://example.org/app/")

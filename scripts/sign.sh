@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Signs a repository made by scripts/build.py: the lists of apt, the packages and the lists of
-# pacman. Then it checks every signature with the public key the repository gives out, as the
+# Signs a repository made by scripts/build.py: the lists of apt and of dnf, the packages and the
+# lists of pacman. Then it checks every signature with the public key the repository gives out, as the
 # computers that use it will.
 #
 #   SIGNING_KEY=... SIGNING_PASSPHRASE=... scripts/sign.sh site
@@ -40,6 +40,11 @@ for release in "$site"/apt/dists/*/Release; do
   sign --armor --detach-sign --output "$release.gpg" "$release"
   check "$dir/InRelease"
   check "$release.gpg" "$release"
+done
+
+for repomd in "$site"/rpm/*/*/*/repodata/repomd.xml; do
+  sign --armor --detach-sign --output "$repomd.asc" "$repomd"
+  check "$repomd.asc" "$repomd"
 done
 
 for file in "$site"/arch/*/*.pkg.tar.zst "$site"/arch/*/*.db "$site"/arch/*/*.files; do
