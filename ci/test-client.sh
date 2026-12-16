@@ -55,6 +55,9 @@ fi
 
 expect() { # package, version, what it is for
   local found
+  # pacman looks for a key it does not know on a server of keys, over and over when that answers:
+  # there is none here.
+  echo "keyserver hkp://127.0.0.1:9" | tee -a /etc/pacman.d/gnupg/gpg.conf >>/etc/pacman.d/gnupg/dirmngr.conf
   found=$(version "$1")
   [ "$found" = "$2" ] || { echo "FAILED: $3: $1 is $found, not $2" >&2; exit 1; }
   # On a line of its own, whatever a program left unfinished.

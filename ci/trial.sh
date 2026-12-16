@@ -83,7 +83,7 @@ trap 'kill "$server"' EXIT
 for image in "${images[@]}"; do
   ln -sfn old trial/live
   echo "== $image"
-  if "$engine" run --rm --network host --volume "$PWD:/src" --workdir /src "docker.io/library/$image" \
+  if timeout --kill-after 10 900 "$engine" run --rm --network host --volume "$PWD:/src" --workdir /src "docker.io/library/$image" \
     bash ci/test-client.sh trial "$@" >"trial/${image//:/-}.log" 2>&1; then
     grep -E "^(ok|installed): " "trial/${image//:/-}.log"
   else
