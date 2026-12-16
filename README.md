@@ -11,6 +11,7 @@ Nothing is built here. Each application builds its packages in its own repositor
 1. `scripts/collect.py` downloads the packages of the latest release of each application in `repository.toml`, and checks each: its SHA-256 and, where the application signs the provenance of its builds, that provenance.
 2. `scripts/build.py` makes the three repositories and the page. It sees no key.
 3. `scripts/sign.sh` signs, and checks every signature with the public key.
+4. `scripts/list.py` makes the page of each folder, so that the files can be looked through.
 
 There is no state: the site is made again, whole, from the releases. Only the latest version of each application is served.
 
@@ -61,6 +62,7 @@ With podman or docker, and python3:
 
 ```sh
 ci/test_collect.py                            # what is let in and what is not
+ci/test_list.py                               # the pages of the folders
 ci/trial.sh                                   # small packages made there: install, update, what must be refused
 scripts/collect.py packages                   # needs gh
 ci/trial.sh packages quickrest                # the true packages, installed on each distribution
