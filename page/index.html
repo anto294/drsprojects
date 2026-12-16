@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$name: packages for Debian, Ubuntu and Arch Linux</title>
+<meta name="description" content="The applications of $name, installed and kept up to date by apt and pacman.">
+<style>
+:root { --bg: #0b0e13; --surface: #12161d; --border: #252c37; --text: #e6e9ee; --muted: #9aa5b4; --accent: #4f9dff; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f6f7f9; --surface: #fff; --border: #dfe3e9; --text: #141920; --muted: #556070; --accent: #1862c8; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 820px; padding: 48px 16px; background: var(--bg); color: var(--text);
+  font: 16px/1.6 system-ui, sans-serif; }
+a { color: var(--accent); }
+h1, h2 { line-height: 1.25; }
+h2 { margin-top: 2em; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+small { display: block; color: var(--muted); font-weight: normal; font-size: .9em; }
+pre { overflow-x: auto; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+code, pre { font-family: ui-monospace, monospace; font-size: .9rem; }
+p code { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>$name</h1>
+<p>The applications of <a href="https://github.com/anto294">anto294</a>, installed by the package
+manager of your system and kept up to date with it.</p>
+
+<table>
+<thead><tr><th scope="col">Application</th><th scope="col">Version</th><th scope="col">For</th></tr></thead>
+<tbody>
+$apps
+</tbody>
+</table>
+
+<h2>$debian</h2>
+<p>Open a terminal and paste these lines. The first three add the repository, once.</p>
+<pre id="apt"><code>. /etc/os-release
+wget -qO- $url/$name.gpg | sudo tee /etc/apt/keyrings/$name.gpg &gt; /dev/null
+wget -qO- $url/apt/$${UBUNTU_CODENAME:-$$VERSION_CODENAME}.sources | sudo tee /etc/apt/sources.list.d/$name.sources
+sudo apt update</code></pre>
+<p>Then install what you want, for example:</p>
+<pre><code>sudo apt install $example</code></pre>
+
+<h2>Arch Linux</h2>
+<p>The first lines add the repository, once.</p>
+<pre id="pacman"><code>curl -sSo /tmp/$name.asc $url/$name.asc
+sudo pacman-key --add /tmp/$name.asc
+sudo pacman-key --lsign-key $fingerprint
+printf '\n[$name]\nSigLevel = Required\nServer = $url/arch/$$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu</code></pre>
+<p>Then install what you want, for example:</p>
+<pre><code>sudo pacman -S $example</code></pre>
+
+<h2>The key</h2>
+<p>Everything here is signed, and apt and pacman refuse what is not. The fingerprint of the key is
+<code>$fingerprint</code>.</p>
+
+<h2>Removing it</h2>
+<p>On Debian and Ubuntu:</p>
+<pre id="apt-remove"><code>sudo rm /etc/apt/sources.list.d/$name.sources /etc/apt/keyrings/$name.gpg
+sudo apt update</code></pre>
+<p>On Arch Linux, take the lines of <code>[$name]</code> out of <code>/etc/pacman.conf</code>, then:</p>
+<pre><code>sudo pacman-key --delete $fingerprint</code></pre>
+<p>What you installed stays, without updates.</p>
+
+<p><small>How this is made: <a href="https://github.com/anto294/$name">the repository on GitHub</a>.</small></p>
+</body>
+</html>

@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Makes the repository, for apt and for pacman, and its page, from a folder of packages.
+
+    scripts/build.py packages site [--url http://localhost:8099]
+
+Nothing is signed here: scripts/sign.sh does it, and only that sees the key. It runs on Debian, with
+apt-utils (apt-ftparchive), dpkg, pacman-package-manager and makepkg (repo-add): ci/Containerfile.
+"""
+
+import argparse
+import hashlib
+import html
+import json
+import re
+import shutil
+import string
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# The architectures, by the name each family gives them.
+DEBIAN = ["amd64", "arm64"]
+ARCH = ["x86_64", "aarch64"]
+
+# A version made for one release of a distribution: 1.0-1~debian13.
+ENDING = re.compile(r"~((?:debian|ubuntu)[0-9.]+)$")
+
+
+def run(*args, **more):
+    """Runs a program and gives back its output; its failure is ours, in its own words."""
+    ran = subprocess.run(args, capture_output=True, text=True, check=False, **more)
+    if ran.returncode != 0:
+        sys.exit(f"{' '.join(args)}: {(ran.stderr or ran.stdout).strip()}")
+    return ran.stdout
+
+
+def fields(paragraph):
+    """The fields of a paragraph of control data that take one line."""
+    return dict(re.findall(r"^([A-Za-z0-9-]+): *(.*)$", paragraph, re.MULTILINE))
+
+
+def suites_of(version, suites):
+    """The suites a package goes to, by how its version ends."""
+    found = ENDING.search(version)
+    if not found:
+        return list(suites)
+    return [codename for codename, suite in suites.items() if suite["ending"] == found[1]]
+
+
+def build_apt(debs, config, url, site):
+    """The repository for apt: every package once in pool/, and the lists of each suite."""
+    apt = site / "apt"
+    pool = apt / "pool"
+    pool.mkdir(parents=True)
+    for deb in debs:
+        shutil.copy2(deb, pool)
+    paragraphs = [p + "\n" for p in run("apt-ftparchive", "packages", "pool", cwd=apt).split("\n\n") if p.strip()]
+    if len(paragraphs) != len(debs):
+        sys.exit("apt-ftparchive did not read every package")
+    served = set()
+    for codename, suite in config["suites"].items():
+        dist = apt / "dists" / codename
+        for architecture in DEBIAN:
+            index = dist / "main" / f"binary-{architecture}" / "Packages"
+            index.parent.mkdir(parents=True)
+            mine = []
+            for paragraph in paragraphs:
+                package = fields(paragraph)
+                if package["Architecture"] in (architecture, "all") and codename in suites_of(
+                    package["Version"], config["suites"]
+                ):
+                    mine.append(paragraph.strip("\n") + "\n")
+                    served.add(package["Filename"])
+            index.write_text("\n".join(mine), encoding="utf-8")
+            run("gzip", "--keep", "--no-name", "-9", "Packages", cwd=index.parent)
+            # By their sum too: lists that change while a computer reads them do not mix.
+            for file in (index, index.with_suffix(".gz")):
+                copies = index.parent / "by-hash" / "SHA256"
+                copies.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, copies / hashlib.sha256(file.read_bytes()).hexdigest())
+        about = {
+            "Origin": config["name"],
+            "Label": config["name"],
+            "Suite": codename,
+            "Codename": codename,
+            "Architectures": " ".join(DEBIAN),
+            "Components": "main",
+            "Description": f"Applications of {config['name']} for {suite['name']}",
+            "Acquire-By-Hash": "yes",
+        }
+        options = [word for key, value in about.items() for word in ("-o", f"APT::FTPArchive::Release::{key}={value}")]
+        # Made outside of the folder it describes, or it would list itself.
+        release = run("apt-ftparchive", *options, "release", str(dist))
+        (dist / "Release").write_text(release, encoding="utf-8")
+        (apt / f"{codename}.sources").write_text(
+            f"Types: deb\nURIs: {url}/apt\nSuites: {codename}\nComponents: main\n"
+            f"Signed-By: /etc/apt/keyrings/{config['name']}.gpg\n",
+            encoding="utf-8",
+        )
+    if left := {fields(p)["Filename"] for p in paragraphs} - served:
+        sys.exit(f"for no suite of repository.toml: {', '.join(sorted(left))}")
+    return [fields(p) for p in paragraphs]
+
+
+def build_arch(packages, config, site):
+    """The repository for pacman: a folder for each architecture, with its packages and their list."""
+    names = set()
+    for architecture in ARCH:
+        folder = site / "arch" / architecture
+        folder.mkdir(parents=True)
+        mine = [p for p in packages if p.name.endswith((f"-{architecture}.pkg.tar.zst", "-any.pkg.tar.zst"))]
+        for package in mine:
+            shutil.copy2(package, folder)
+            names.add(package.name)
+        if not mine:
+            # pacman asks for the list of its architecture: one that is empty is still an answer.
+            run("bsdtar", "-czf", f"{config['name']}.db.tar.gz", "-T", "/dev/null", cwd=folder)
+            run("bsdtar", "-czf", f"{config['name']}.files.tar.gz", "-T", "/dev/null", cwd=folder)
+        else:
+            run("repo-add", "--quiet", f"{config['name']}.db.tar.gz", *sorted(p.name for p in mine), cwd=folder)
+        for kind in ("db", "files"):
+            # repo-add makes links, which GitHub Pages does not serve.
+            link = folder / f"{config['name']}.{kind}"
+            link.unlink(missing_ok=True)
+            (folder / f"{config['name']}.{kind}.tar.gz").rename(link)
+    if left := {p.name for p in packages} - names:
+        sys.exit(f"for no architecture served: {', '.join(sorted(left))}")
+
+
+def build_page(apps, debian, config, url, key, site):
+    """The page, with what there is and how to use it."""
+    escape = html.escape
+    rows = []
+    for app in apps:
+        suites = {
+            suite
+            for package in debian
+            if Path(package["Filename"]).name in app["files"]
+            for suite in suites_of(package["Version"], config["suites"])
+        }
+        systems = [suite["name"] for codename, suite in config["suites"].items() if codename in suites]
+        if any(name.endswith(".pkg.tar.zst") for name in app["files"]):
+            systems.append("Arch Linux")
+        rows.append(
+            f'<tr><th scope="row"><a href="{escape(app["page"])}">{escape(app["name"])}</a>'
+            f'<small>{escape(app["summary"])}</small></th>'
+            f'<td>{escape(app["version"])}</td><td>{escape(", ".join(systems))}</td></tr>'
+        )
+    page = string.Template((ROOT / "page/index.html").read_text(encoding="utf-8")).substitute(
+        name=config["name"],
+        url=url,
+        fingerprint=fingerprint(key),
+        apps="\n".join(rows) or '<tr><td colspan="3">Nothing yet.</td></tr>',
+        debian=", ".join(suite["name"] for suite in config["suites"].values()),
+        example=escape(apps[0]["name"]) if apps else "NAME",
+    )
+    (site / "index.html").write_text(page, encoding="utf-8")
+
+
+def fingerprint(key):
+    """The fingerprint of a public key."""
+    told = run("gpg", "--batch", "--with-colons", "--show-keys", str(key))
+    return re.search(r"^fpr:+([0-9A-F]{40}):", told, re.MULTILINE)[1]
+
+
+def main():
+    """Makes the folder of the site, which is emptied first."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("packages", type=Path)
+    parser.add_argument("site", type=Path)
+    parser.add_argument("--url", help="another address than that of repository.toml")
+    parser.add_argument("--key", type=Path, default=ROOT / "keys/drsprojects.asc", help="another public key than that of keys/")
+    args = parser.parse_args()
+    config = tomllib.loads((ROOT / "repository.toml").read_text(encoding="utf-8"))
+    url = (args.url or config["url"]).rstrip("/")
+    if args.site.exists():
+        if not (args.site / "index.html").exists() and any(args.site.iterdir()):
+            sys.exit(f"{args.site} is not a folder of this script")
+        shutil.rmtree(args.site)
+    args.site.mkdir(parents=True)
+
+    apps = json.loads((args.packages / "apps.json").read_text(encoding="utf-8"))
+    debian = build_apt(sorted(args.packages.glob("*.deb")), config, url, args.site)
+    build_arch(sorted(args.packages.glob("*.pkg.tar.zst")), config, args.site)
+    shutil.copy2(args.key, args.site / f"{config['name']}.asc")
+    run("gpg", "--batch", "--yes", "--dearmor", "--output", str(args.site / f"{config['name']}.gpg"), str(args.key))
+    build_page(apps, debian, config, url, args.key, args.site)
+    # GitHub Pages would pass the files through its own generator of sites.
+    (args.site / ".nojekyll").touch()
+    print(f"{args.site}: {len(list(args.packages.glob('*.deb')))} packages for apt, "
+          f"{len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman")
+
+
+if __name__ == "__main__":
+    main()
