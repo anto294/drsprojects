@@ -1,0 +1,9 @@
+# What the scripts make.
+/packages/
+/site/
+/trial/
+__pycache__/
+
+# Keys: only the public one belongs here.
+*.secret.asc
+*.rev

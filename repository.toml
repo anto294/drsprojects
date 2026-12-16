@@ -1,0 +1,37 @@
+# What the repository is, and the applications in it. Adding one is adding an [[app]].
+
+# The name of the repository: of its section in pacman.conf and of its files in apt.
+name = "drsprojects"
+
+# Where it is published. It ends up in the settings of every computer that uses it: it does not
+# change lightly.
+url = "https://packages.drsprojects.app"
+
+# The releases of Debian and Ubuntu served, by codename, and how the version of a package made for
+# one of them ends: 1.0-1~debian13. A package with no such ending goes to all of them.
+[suites]
+trixie = { name = "Debian 13", ending = "debian13" }
+noble = { name = "Ubuntu 24.04", ending = "ubuntu24.04" }
+resolute = { name = "Ubuntu 26.04", ending = "ubuntu26.04" }
+
+# The packages come from the latest release of each application, as its repository published them;
+# an application with no release yet is passed over.
+#
+#   repository   where it is on GitHub
+#   summary      one line for the page
+#   provenance   whether its packages carry a signed build provenance: then one without it, or
+#                with that of another repository, stops everything
+[[app]]
+repository = "anto294/ups-gui"
+summary = "Monitors a UPS managed by NUT: tray icon, notifications, history of the blackouts, shutdown"
+provenance = true
+
+[[app]]
+repository = "anto294/quickrest"
+summary = "Encrypted backups with restic and rclone, from a web page"
+provenance = true
+
+[[app]]
+repository = "anto294/lhwmon"
+summary = "System information and live sensors of the computer"
+provenance = false
