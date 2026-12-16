@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Uses the repository as a computer would, in a clean container of a distribution: with the
+# commands of the page, as they are written there.
+#
+#   ci/test-client.sh <folder of ci/trial.sh> <package>...    installs them, and that is all
+#   ci/test-client.sh <folder of ci/trial.sh>                 the whole trial, with its packages
+set -euo pipefail
+
+trial="$1"
+shift
+
+# The page is written for a user; here it is root, in a container that may have no sudo.
+sudo() { "$@"; }
+
+# The commands of a block of the page, by its id.
+block() {
+  sed -n "/<pre id=\"$1\">/,/<\/pre>/p" "$trial/live/index.html" | sed 's/<[^>]*>//g; s/&gt;/>/g; s/&amp;/\&/g'
+}
+
+# Has the server give out another of the repositories of the trial.
+serve() { ln -sfn "$1" "$trial/live"; }
+
+if command -v apt-get >/dev/null; then
+  export DEBIAN_FRONTEND=noninteractive
+  kind=apt
+  # What a computer has and a container lacks.
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends wget ca-certificates >/dev/null
+  apt-get() { command apt-get -o Acquire::Languages=none "$@"; }
+  # With nothing kept from before, or a list that is known already would not be asked for again.
+  refresh() { apt-get clean; rm -f /var/lib/apt/lists/localhost*; apt-get update; }
+  get() { apt-get install -y --no-install-recommends "$@"; }
+  version() { dpkg-query -W -f '${Version}' "$1"; }
+  # Why each is to be refused, as apt says it.
+  declare -A reason=(
+    [other-key]="Missing key|NO_PUBKEY"
+    [no-signature]="is not signed"
+    [changed-list]="Hash Sum mismatch|unexpected size"
+    [changed-package]="Hash Sum mismatch|unexpected size"
+  )
+else
+  kind=pacman
+  pacman-key --init >/dev/null 2>&1
+  pacman-key --populate >/dev/null 2>&1
+  refresh() { rm -f /var/cache/pacman/pkg/trial-*; pacman -Syy; }
+  get() { pacman -S --noconfirm "$@"; }
+  version() { pacman -Q "$1" | cut -d' ' -f2; }
+  declare -A reason=(
+    [other-key]="key \"[0-9A-F]+\" is unknown"
+    [no-signature]="failed retrieving file 'drsprojects.db.sig'"
+    [changed-list]="signature from .* is invalid"
+    [changed-package]="invalid or corrupted package"
+  )
+fi
+
+expect() { # package, version, what it is for
+  local found
+  found=$(version "$1")
+  [ "$found" = "$2" ] || { echo "FAILED: $3: $1 is $found, not $2" >&2; exit 1; }
+  # On a line of its own, whatever a program left unfinished.
+  printf '\nok: %s (%s %s)\n' "$3" "$1" "$found"
+}
+
+commands=$(block "$kind")
+[ -n "$commands" ] || { echo "no commands for $kind on the page" >&2; exit 1; }
+if [ "$kind" = pacman ]; then
+  # The only change: no question is answered here.
+  commands=${commands/pacman -Syu/pacman -Syu --noconfirm}
+fi
+# As a person pastes them: a command that fails stops the trial, though.
+set +u
+eval "$commands"
+set -u
+
+if [ $# -gt 0 ]; then
+  get "$@"
+  for package in "$@"; do echo "installed: $package $(version "$package")"; done
+  exit 0
+fi
+
+get trial-everywhere
+expect trial-everywhere 1.0-1 "installed with the commands of the page"
+if [ "$kind" = apt ]; then
+  # shellcheck disable=SC1091  # Of the distribution the trial runs in.
+  . /etc/os-release
+  get trial-each
+  expect trial-each "1.0-1~$ID$VERSION_ID" "the package made for this distribution"
+fi
+
+serve new
+refresh
+if [ "$kind" = apt ]; then apt-get upgrade -y; else pacman -Su --noconfirm; fi
+expect trial-everywhere 2.0-1 "brought up to date with the system"
+
+# From here on version 3.0 is given out in ways that must not be believed.
+for wrong in other-key no-signature changed-list changed-package; do
+  serve "$wrong"
+  { refresh || true; get trial-everywhere || true; } </dev/null 2>&1 | tee /tmp/told
+  expect trial-everywhere 2.0-1 "refused: $wrong"
+  grep -qE "${reason[$wrong]}" /tmp/told || { echo "FAILED: $wrong: refused for another reason" >&2; exit 1; }
+done
+
+# And in the right one, to be sure that it was for that.
+serve last
+refresh
+get trial-everywhere
+expect trial-everywhere 3.0-1 "taken once it is right"
+
+if [ "$kind" = apt ]; then
+  eval "$(block apt-remove)"
+  ! apt-cache policy trial-everywhere | grep -q localhost || { echo "FAILED: still there" >&2; exit 1; }
+  echo "ok: removed with the commands of the page"
+fi

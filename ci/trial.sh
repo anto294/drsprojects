@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Tries the whole of it, with a key made for the occasion: makes the repository, signs it, serves
+# it on this computer, and uses it from clean containers of each distribution.
+#
+#   ci/trial.sh                           with small packages made here: install, update, and what
+#                                         must be refused
+#   ci/trial.sh <folder> <package>...     with the packages scripts/collect.py put in a folder:
+#                                         installs those named
+#
+# Needs podman or docker, and python3. What it makes is in trial/, which it empties first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+engine=$(command -v podman || command -v docker)
+port=8099
+url="http://localhost:$port"
+images=(debian:trixie ubuntu:24.04 ubuntu:26.04 archlinux:latest)
+
+rm -rf trial
+mkdir trial
+"$engine" build --quiet --tag drsprojects-tools --file ci/Containerfile ci >/dev/null
+
+# Runs a script of this repository where the repository is made.
+tool() { "$engine" run --rm --network none --env SIGNING_KEY --env SIGNING_PASSPHRASE --env TRIAL_PASSPHRASE \
+  --volume "$PWD:/src" --workdir /src drsprojects-tools "$@"; }
+
+# Makes and signs trial/<name> from a folder of packages, with one of the keys.
+make_site() { # name, packages, key
+  tool scripts/build.py "$2" "trial/$1" --url "$url" --key trial/key.asc
+  SIGNING_KEY=$(cat "trial/$3/ci.secret.asc") tool scripts/sign.sh "trial/$1"
+}
+
+# A passphrase, as the true key is to have.
+export SIGNING_PASSPHRASE="a trial" TRIAL_PASSPHRASE="a trial"
+tool scripts/make-key.sh trial/key trial/key.asc
+tool scripts/make-key.sh trial/stranger trial/stranger.asc
+
+if [ $# -gt 0 ]; then
+  make_site old "$1" key
+  shift
+else
+  for version in 1.0 2.0 3.0; do tool ci/make-packages.sh "trial/packages-$version" "$version"; done
+  make_site old trial/packages-1.0 key
+  make_site new trial/packages-2.0 key
+  make_site last trial/packages-3.0 key
+
+  # Version 3.0 signed by someone else, who gives out our public key.
+  tool scripts/build.py trial/packages-3.0 trial/other-key --url "$url" --key trial/stranger.asc
+  SIGNING_KEY=$(cat trial/stranger/ci.secret.asc) tool scripts/sign.sh trial/other-key
+  cp trial/last/drsprojects.* trial/last/index.html trial/other-key/
+  # With no signature at all.
+  tool scripts/build.py trial/packages-3.0 trial/no-signature --url "$url" --key trial/key.asc
+  # Signed 2.0, with the lists of 3.0 put in.
+  # shellcheck disable=SC2016  # Expanded in there.
+  tool sh -c '
+    cp -r trial/new trial/changed-list
+    for list in $(cd trial/last && find apt/dists -path "*binary*" -type f) ; do
+      mkdir -p "trial/changed-list/$(dirname "$list")"; cp "trial/last/$list" "trial/changed-list/$list"
+    done
+    cp trial/last/apt/pool/* trial/changed-list/apt/pool/
+    for dir in x86_64 aarch64; do
+      cp trial/last/arch/$dir/*.pkg.tar.zst* trial/last/arch/$dir/drsprojects.db trial/last/arch/$dir/drsprojects.files \
+        trial/changed-list/arch/$dir/
+    done
+    cp -r trial/last trial/changed-package
+    for file in trial/changed-package/apt/pool/*.deb trial/changed-package/arch/*/*.pkg.tar.zst; do
+      # One byte, and the size stays the same: only the sums and the signatures can tell.
+      printf x | dd of="$file" bs=1 seek=100 conv=notrunc status=none
+    done'
+fi
+
+failed=0
+python3 -m http.server "$port" --bind 127.0.0.1 --directory trial/live >trial/server.log 2>&1 &
+server=$!
+trap 'kill "$server"' EXIT
+for image in "${images[@]}"; do
+  ln -sfn old trial/live
+  echo "== $image"
+  if "$engine" run --rm --network host --volume "$PWD:/src" --workdir /src "docker.io/library/$image" \
+    bash ci/test-client.sh trial "$@" >"trial/${image//:/-}.log" 2>&1; then
+    grep -E "^(ok|installed): " "trial/${image//:/-}.log"
+  else
+    failed=1
+    tail -n 25 "trial/${image//:/-}.log"
+  fi
+done
+exit "$failed"
