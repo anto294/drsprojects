@@ -67,6 +67,15 @@ if [ "$kind" = pacman ]; then
   # The only change: no question is answered here.
   commands=${commands/pacman -Syu/pacman -Syu --noconfirm}
 fi
+if [ "$kind" = apt ] && [ $# -eq 0 ]; then
+  # First on a system that is not served: it is told, and nothing is left for apt to read.
+  printf '%s\n' 'PRETTY_NAME="Nowhere 1"' 'VERSION_CODENAME=nowhere' >/tmp/os-release
+  elsewhere=${commands/"/etc/os-release"/"/tmp/os-release"}
+  (set +eu +o pipefail; unset UBUNTU_CODENAME; eval "$elsewhere") 2>&1 | tee /tmp/told
+  [ ! -e /etc/apt/sources.list.d/drsprojects.sources ] || { echo "FAILED: sources for a system that is not served" >&2; exit 1; }
+  grep -q "Nowhere 1" /tmp/told || { echo "FAILED: a system that is not served is not told" >&2; exit 1; }
+  echo "ok: a system that is not served is told"
+fi
 # As a person pastes them: a command that fails stops the trial, though.
 set +u
 eval "$commands"

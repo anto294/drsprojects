@@ -38,11 +38,15 @@ $apps
 </table>
 
 <h2>$debian</h2>
-<p>Open a terminal and paste these lines. The first three add the repository, once.</p>
+<p>Open a terminal and paste these lines. They add the repository, once.</p>
 <pre id="apt"><code>. /etc/os-release
 wget -qO- $url/$name.gpg | sudo tee /etc/apt/keyrings/$name.gpg &gt; /dev/null
-wget -qO- $url/apt/$${UBUNTU_CODENAME:-$$VERSION_CODENAME}.sources | sudo tee /etc/apt/sources.list.d/$name.sources
-sudo apt update</code></pre>
+if sources=$$(wget -qO- $url/apt/$${UBUNTU_CODENAME:-$$VERSION_CODENAME}.sources); then
+  echo "$$sources" | sudo tee /etc/apt/sources.list.d/$name.sources
+  sudo apt update
+else
+  echo "Not added: there is nothing here for $$PRETTY_NAME, or the site cannot be reached."
+fi</code></pre>
 <p>Then install what you want, for example:</p>
 <pre><code>sudo apt install $example</code></pre>
 
