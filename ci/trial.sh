@@ -30,6 +30,7 @@ tool() { "$engine" run --rm --network none --env SIGNING_KEY --env SIGNING_PASSP
 make_site() { # name, packages, key
   tool scripts/build.py "$2" "trial/$1" --url "$url" --key trial/key.asc
   SIGNING_KEY=$(cat "trial/$3/ci.secret.asc") tool scripts/sign.sh "trial/$1"
+  tool scripts/list.py "trial/$1"
 }
 
 # A passphrase, as the true key is to have.

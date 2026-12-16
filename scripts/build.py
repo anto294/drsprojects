@@ -19,7 +19,11 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
+
+from list import size_of
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -182,37 +186,50 @@ def build_arch(packages, config, site):
         sys.exit(f"for no architecture served: {', '.join(sorted(left))}")
 
 
+def files_of(app, debian, rpms, config):
+    """The packages of an application: for which systems, architecture and where each is."""
+    for package in debian:
+        if Path(package["Filename"]).name in app["files"]:
+            suites = [config["suites"][codename]["name"] for codename in suites_of(package["Version"], config["suites"])]
+            yield suites, package["Architecture"], f"apt/{package['Filename']}"
+    for package in rpms:
+        if package["file"] in app["files"]:
+            yield [f"Fedora {fedora}" for fedora in package["fedoras"]], package["architecture"], f"rpm/pool/{package['file']}"
+    for name in app["files"]:
+        if name.endswith(".pkg.tar.zst"):
+            architecture = name.removesuffix(".pkg.tar.zst").rpartition("-")[2]
+            yield ["Arch Linux"], architecture, f"arch/{ARCH[0] if architecture == 'any' else architecture}/{name}"
+
+
 def build_page(apps, debian, rpms, config, url, key, site):
     """The page, with what there is and how to use it."""
     escape = html.escape
-    rows = []
+    packages = []
     for app in apps:
-        suites = {
-            suite
-            for package in debian
-            if Path(package["Filename"]).name in app["files"]
-            for suite in suites_of(package["Version"], config["suites"])
-        }
-        systems = [suite["name"] for codename, suite in config["suites"].items() if codename in suites]
-        fedoras = {fedora for package in rpms if package["file"] in app["files"] for fedora in package["fedoras"]}
-        systems += [f"Fedora {fedora}" for fedora in config["fedora"] if fedora in fedoras]
-        if any(name.endswith(".pkg.tar.zst") for name in app["files"]):
-            systems.append("Arch Linux")
-        rows.append(
-            f'<tr><th scope="row"><a href="{escape(app["page"])}">{escape(app["name"])}</a>'
-            f'<small>{escape(app["summary"])}</small></th>'
-            f'<td>{escape(app["version"])}</td><td>{escape(", ".join(systems))}</td></tr>'
+        rows = "\n".join(
+            f'<tr><td>{escape(", ".join(systems))}</td><td class="architecture">{escape(architecture)}</td>'
+            f'<td class="file"><a href="{escape(quote(path))}">{escape(Path(path).name)}</a></td>'
+            f'<td class="size">{size_of((site / path).stat().st_size)}</td></tr>'
+            for systems, architecture, path in files_of(app, debian, rpms, config)
+        )
+        packages.append(
+            f'<section class="package">\n<header><h3><a href="{escape(app["page"])}">{escape(app["name"])}</a> '
+            f'<span>{escape(app["version"])}</span></h3><p>{escape(app["summary"])}</p></header>\n'
+            '<table>\n<thead><tr><th scope="col">For</th><th scope="col">Architecture</th><th scope="col">File</th>'
+            f'<th scope="col" class="size">Size</th></tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>\n</section>'
         )
     page = string.Template((ROOT / "page/index.html").read_text(encoding="utf-8")).substitute(
         name=config["name"],
         url=url,
         fingerprint=fingerprint(key),
-        apps="\n".join(rows) or '<tr><td colspan="3">Nothing yet.</td></tr>',
+        apps="\n".join(packages) or "<p>Nothing yet.</p>",
         debian=", ".join(suite["name"] for suite in config["suites"].values()),
         fedora=", ".join(f"Fedora {fedora}" for fedora in config["fedora"]),
+        updated=f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
         example=escape(apps[0]["name"]) if apps else "NAME",
     )
     (site / "index.html").write_text(page, encoding="utf-8")
+    shutil.copy2(ROOT / "page/style.css", site)
 
 
 def fingerprint(key):

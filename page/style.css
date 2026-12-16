@@ -1,0 +1,91 @@
+/* The page of the repository and the lists of its folders. Colours and letters are those of
+   drsprojects.app. */
+:root {
+  --bg: #0b0e13; --surface: #12161d; --surface-2: #171c25; --border: #252c37; --text: #e6e9ee;
+  --muted: #9aa5b4; --accent: #4f9dff; --ok: #3ddc97;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f6f7f9; --surface: #fff; --surface-2: #f0f2f5; --border: #dfe3e9; --text: #141920;
+    --muted: #556070; --accent: #1862c8; --ok: #0e7a4c; color-scheme: light; }
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+code, pre, .mono { font-family: var(--mono); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-inline: 20px; }
+
+/* The bar at the top */
+.top { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--border); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
+.brand { color: var(--text); font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; white-space: nowrap; }
+.brand b { color: var(--accent); }
+.brand span { margin-left: 6px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--muted); font: 500 .8rem var(--mono); letter-spacing: 0; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.top nav a { padding: 8px 10px; color: var(--muted); font-size: .95rem; white-space: nowrap; }
+.top nav a:hover { color: var(--text); }
+
+/* What the repository is */
+h1 { margin: 44px 0 8px; font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.1; letter-spacing: -.02em; }
+h2 { margin: 56px 0 14px; font-size: 1.4rem; line-height: 1.25; }
+.lead { margin: 0 0 24px; max-width: 66ch; color: var(--muted); }
+.about { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 24px; margin: 0; padding: 18px 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font: .9rem/1.6 var(--mono); }
+.about dt { color: var(--muted); }
+.about dd { margin: 0; overflow-wrap: anywhere; }
+.signed { color: var(--ok); }
+
+/* The packages, and the files of a folder */
+.package { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.package header { padding: 16px 20px; }
+.package h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font: 700 1.15rem var(--mono); }
+.package h3 span { color: var(--ok); font-size: .95rem; font-weight: 500; }
+.package p { margin: 4px 0 0; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: 8px 20px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { background: var(--surface-2); color: var(--muted); font-size: .85rem; font-weight: 500; }
+td a { font-family: var(--mono); overflow-wrap: anywhere; }
+tbody tr:hover { background: var(--surface-2); }
+.size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.folder { margin-bottom: 56px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.folder tr:first-child th { border-top: 0; }
+.path { margin: 36px 0 18px; font: 700 1.2rem/1.4 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; }
+
+/* How to add it: one distribution at a time */
+.tabs input { position: absolute; opacity: 0; }
+.tabs label { display: inline-block; padding: 10px 16px; border: 1px solid transparent; border-radius: 8px; color: var(--muted);
+  font-weight: 600; cursor: pointer; }
+.tabs label:hover { color: var(--text); }
+.tabs input:checked + label { background: var(--surface); border-color: var(--border); color: var(--text); }
+.tabs input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tabs:has(#for-apt:checked) .panel:not(.apt), .tabs:has(#for-dnf:checked) .panel:not(.dnf),
+.tabs:has(#for-pacman:checked) .panel:not(.pacman) { display: none; }
+.panel > p { max-width: 70ch; }
+pre { margin: 12px 0; padding: 14px 16px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; font-size: .875rem; line-height: 1.65; }
+p code, dd code { overflow-wrap: anywhere; }
+
+footer { margin-top: 64px; padding: 22px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: .92rem; }
+footer p { margin: 0; }
+
+@media (max-width: 680px) {
+  html { scroll-padding-top: 12px; }
+  .top { position: static; }
+  .top .wrap { flex-wrap: wrap; gap: 0 16px; padding-block: 8px; }
+  .top nav { gap: 0 14px; }
+  .top nav a { padding: 8px 0; font-size: .88rem; }
+  .about { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .about dd { margin-bottom: 8px; }
+  .package thead { display: none; }
+  .package tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+  .package td { padding: 0; border: 0; }
+  .package td.file { grid-column: 1 / -1; order: 3; }
+  .package td.architecture { display: none; }
+  .tabs label { padding: 10px; font-size: .92rem; }
+}
