@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Makes the repository, for apt, for dnf and for pacman, and its page, from a folder of packages.
+"""Makes the repository, for apt, dnf, pacman and Flatpak, and its page, from a folder of packages.
 
     scripts/build.py packages site [--url http://localhost:8099]
 
 Nothing is signed here: scripts/sign.sh does it, and only that sees the key. It runs on Debian, with
-apt-utils (apt-ftparchive), dpkg, createrepo-c, rpm, pacman-package-manager and makepkg (repo-add):
-ci/Containerfile.
+apt-utils (apt-ftparchive), dpkg, createrepo-c, rpm, pacman-package-manager and makepkg (repo-add),
+flatpak and ostree: ci/Containerfile.
 """
 
 import argparse
+import base64
 import hashlib
 import html
 import json
@@ -31,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEBIAN = ["amd64", "arm64"]
 FEDORA = ["x86_64", "aarch64"]
 ARCH = ["x86_64", "aarch64"]
+FLATPAK = ["x86_64", "aarch64"]
 
 # A version made for one release of a distribution: 1.0-1~debian13.
 ENDING = re.compile(r"~((?:debian|ubuntu)[0-9.]+)$")
@@ -186,8 +188,57 @@ def build_arch(packages, config, site):
         sys.exit(f"for no architecture served: {', '.join(sorted(left))}")
 
 
-def files_of(app, debian, rpms, config):
-    """The packages of an application: for which systems, architecture and where each is."""
+def build_flatpak(bundles, apps, config, url, key, site):
+    """The repository for Flatpak, one for every distribution: the applications in it, with the file
+    that installs each. With no bundle there is none."""
+    if not bundles:
+        return []
+    folder = site / "flatpak"
+    repo = folder / "repo"
+    folder.mkdir()
+    run("ostree", "init", "--mode=archive-z2", f"--repo={repo}")
+    public = base64.b64encode(key.read_bytes()).decode()
+    (folder / f"{config['name']}.flatpakrepo").write_text(
+        f"[Flatpak Repo]\nTitle={config['name']}\nUrl={url}/flatpak/repo/\nHomepage={url}/\nGPGKey={public}\n",
+        encoding="utf-8",
+    )
+    packages = []
+    known = set()
+    for bundle in bundles:
+        run("flatpak", "build-import-bundle", "--no-update-summary", str(repo), str(bundle))
+        refs = set(run("ostree", f"--repo={repo}", "refs").split())
+        new = refs - known
+        known = refs
+        if len(new) != 1:
+            sys.exit(f"{bundle.name}: not one application that no other bundle has")
+        kind, name, architecture, branch = new.pop().split("/")
+        if kind != "app" or architecture not in FLATPAK:
+            sys.exit(f"{bundle.name}: {kind} {name} for {architecture}, which is not served")
+        app = next(app for app in apps if bundle.name in app["files"])
+        ref = folder / f"{name}.flatpakref"
+        # The runtime an application needs is of Flathub: this tells Flatpak to propose it.
+        ref.write_text(
+            f"[Flatpak Ref]\nName={name}\nBranch={branch}\nTitle={app['name']}\nUrl={url}/flatpak/repo/\n"
+            f"SuggestRemoteName={config['name']}\nHomepage={app['page']}\n"
+            "RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo\nIsRuntime=false\n"
+            f"GPGKey={public}\n",
+            encoding="utf-8",
+        )
+        packages.append({"file": bundle.name, "name": name, "architecture": architecture, "size": bundle.stat().st_size})
+    return packages
+
+
+def files_of(app, debian, rpms, flatpaks, config, site):
+    """The packages of an application: for which systems, architecture, where each is and its size."""
+    for systems, architecture, path in packages_of(app, debian, rpms, config):
+        yield systems, architecture, path, (site / path).stat().st_size
+    for package in flatpaks:
+        if package["file"] in app["files"]:
+            yield ["Flatpak"], package["architecture"], f"flatpak/{package['name']}.flatpakref", package["size"]
+
+
+def packages_of(app, debian, rpms, config):
+    """Those that are in the site as files, for apt, dnf and pacman."""
     for package in debian:
         if Path(package["Filename"]).name in app["files"]:
             suites = [config["suites"][codename]["name"] for codename in suites_of(package["Version"], config["suites"])]
@@ -201,7 +252,7 @@ def files_of(app, debian, rpms, config):
             yield ["Arch Linux"], architecture, f"arch/{ARCH[0] if architecture == 'any' else architecture}/{name}"
 
 
-def build_page(apps, debian, rpms, config, url, key, site):
+def build_page(apps, debian, rpms, flatpaks, config, url, key, site):
     """The page, with what there is and how to use it."""
     escape = html.escape
     packages = []
@@ -209,8 +260,8 @@ def build_page(apps, debian, rpms, config, url, key, site):
         rows = "\n".join(
             f'<tr><td>{escape(", ".join(systems))}</td><td class="architecture">{escape(architecture)}</td>'
             f'<td class="file"><a href="{escape(quote(path))}">{escape(Path(path).name)}</a></td>'
-            f'<td class="size">{size_of((site / path).stat().st_size)}</td></tr>'
-            for systems, architecture, path in files_of(app, debian, rpms, config)
+            f'<td class="size">{size_of(size)}</td></tr>'
+            for systems, architecture, path, size in files_of(app, debian, rpms, flatpaks, config, site)
         )
         packages.append(
             f'<section class="package">\n<header><h3><a href="{escape(app["page"])}">{escape(app["name"])}</a> '
@@ -218,7 +269,10 @@ def build_page(apps, debian, rpms, config, url, key, site):
             '<table>\n<thead><tr><th scope="col">For</th><th scope="col">Architecture</th><th scope="col">File</th>'
             f'<th scope="col" class="size">Size</th></tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>\n</section>'
         )
-    page = string.Template((ROOT / "page/index.html").read_text(encoding="utf-8")).substitute(
+    model = (ROOT / "page/index.html").read_text(encoding="utf-8")
+    # What is between these two is there only with something for Flatpak.
+    model = re.sub(r"<!-- flatpak -->(.*?)<!-- end -->", r"\1" if flatpaks else "", model, flags=re.DOTALL)
+    page = string.Template(model).substitute(
         name=config["name"],
         url=url,
         fingerprint=fingerprint(key),
@@ -227,6 +281,7 @@ def build_page(apps, debian, rpms, config, url, key, site):
         fedora=", ".join(f"Fedora {fedora}" for fedora in config["fedora"]),
         updated=f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
         example=escape(apps[0]["name"]) if apps else "NAME",
+        flatpak=escape(flatpaks[0]["name"]) if flatpaks else "NAME",
     )
     (site / "index.html").write_text(page, encoding="utf-8")
     shutil.copy2(ROOT / "page/style.css", site)
@@ -259,12 +314,15 @@ def main():
     rpms = build_rpm(sorted(args.packages.glob("*.rpm")), config, url, args.site)
     build_arch(sorted(args.packages.glob("*.pkg.tar.zst")), config, args.site)
     shutil.copy2(args.key, args.site / f"{config['name']}.asc")
-    run("gpg", "--batch", "--yes", "--dearmor", "--output", str(args.site / f"{config['name']}.gpg"), str(args.key))
-    build_page(apps, debian, rpms, config, url, args.key, args.site)
+    public = args.site / f"{config['name']}.gpg"
+    run("gpg", "--batch", "--yes", "--dearmor", "--output", str(public), str(args.key))
+    flatpaks = build_flatpak(sorted(args.packages.glob("*.flatpak")), apps, config, url, public, args.site)
+    build_page(apps, debian, rpms, flatpaks, config, url, args.key, args.site)
     # GitHub Pages would pass the files through its own generator of sites.
     (args.site / ".nojekyll").touch()
     print(f"{args.site}: {len(list(args.packages.glob('*.deb')))} packages for apt, "
-          f"{len(rpms)} for dnf, {len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman")
+          f"{len(rpms)} for dnf, {len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman, "
+          f"{len(flatpaks)} for Flatpak")
 
 
 if __name__ == "__main__":

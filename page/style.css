@@ -65,7 +65,7 @@ tbody tr:hover { background: var(--surface-2); }
 .tabs input:checked + label { background: var(--surface); border-color: var(--border); color: var(--text); }
 .tabs input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tabs:has(#for-apt:checked) .panel:not(.apt), .tabs:has(#for-dnf:checked) .panel:not(.dnf),
-.tabs:has(#for-pacman:checked) .panel:not(.pacman) { display: none; }
+.tabs:has(#for-pacman:checked) .panel:not(.pacman), .tabs:has(#for-flatpak:checked) .panel:not(.flatpak) { display: none; }
 .panel > p { max-width: 70ch; }
 pre { margin: 12px 0; padding: 14px 16px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; font-size: .875rem; line-height: 1.65; }

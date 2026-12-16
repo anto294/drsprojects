@@ -14,17 +14,47 @@ sudo() { "$@"; }
 
 # The commands of a block of the page, by its id.
 block() {
-  sed -n "/<pre id=\"$1\">/,/<\/pre>/p" "$trial/live/index.html" | sed 's/<[^>]*>//g; s/&gt;/>/g; s/&amp;/\&/g'
+  sed -n "/<pre id=\"$1\">/,\$ { p; /<\/pre>/q }" "$trial/live/index.html" | sed 's/<[^>]*>//g; s/&gt;/>/g; s/&amp;/\&/g'
 }
 
 # Has the server give out another of the repositories of the trial.
 serve() { ln -sfn "$1" "$trial/live"; }
 
-if command -v apt-get >/dev/null; then
+# The lists of the distribution, before ours is added: its servers give out halves of them while they
+# take a new version, for some minutes.
+update_system() {
+  local left
+  for left in 4 3 2 1 0; do
+    apt-get -o APT::Update::Error-Mode=any update -qq && return
+    [ "$left" = 0 ] || sleep 45
+  done
+  return 1
+}
+
+package="trial-everywhere"
+if [ "${KIND:-}" = flatpak ]; then
+  kind=flatpak
+  package=org.example.trial
+  export DEBIAN_FRONTEND=noninteractive
+  update_system
+  apt-get install -y -qq --no-install-recommends flatpak ca-certificates >/dev/null
+  mine=~/.local/share/flatpak
+  # With nothing kept from before, as above.
+  refresh() { rm -rf "$mine/repo/tmp/cache"; flatpak remote-ls --user drsprojects; }
+  # The trial has no runtime: its application is never started.
+  get() { flatpak install --user -y --noninteractive --no-deps --or-update drsprojects "$@"; }
+  version() { cat "$mine/app/$1/current/active/files/version" 2>/dev/null || flatpak info --user --show-commit "$1"; }
+  declare -A reason=(
+    [other-key]="public key not found"
+    [no-signature]="no summary signatures found"
+    [changed-list]="BAD signature"
+    [changed-package]="Corrupted file object"
+  )
+elif command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   kind=apt
   # What a computer has and a container lacks.
-  apt-get update -qq
+  update_system
   apt-get install -y -qq --no-install-recommends wget ca-certificates >/dev/null
   apt-get() { command apt-get -o Acquire::Languages=none "$@"; }
   # With nothing kept from before, or a list that is known already would not be asked for again.
@@ -83,7 +113,7 @@ if [ "$kind" = pacman ]; then
   # The only change: no question is answered here.
   commands=${commands/pacman -Syu/pacman -Syu --noconfirm}
 fi
-if [ "$kind" != pacman ] && [ $# -eq 0 ]; then
+if [[ "$kind" = @(apt|dnf) ]] && [ $# -eq 0 ]; then
   # First on a system that is not served: it is told, and nothing is left for apt or dnf to read.
   printf '%s\n' 'PRETTY_NAME="Nowhere 1"' 'VERSION_CODENAME=nowhere' 'ID=nowhere' 'VERSION_ID=1' >/tmp/os-release
   elsewhere=${commands/"/etc/os-release"/"/tmp/os-release"}
@@ -105,8 +135,8 @@ if [ $# -gt 0 ]; then
   exit 0
 fi
 
-get trial-everywhere
-expect trial-everywhere 1.0-1 "installed with the commands of the page"
+get "$package"
+expect "$package" 1.0-1 "installed with the commands of the page"
 if [ "$kind" = apt ]; then
   # shellcheck disable=SC1091  # Of the distribution the trial runs in.
   . /etc/os-release
@@ -129,24 +159,26 @@ if [ "$kind" = apt ]; then
 elif [ "$kind" = dnf ]; then
   # Not the rest of the system, which takes long and is not ours.
   dnf upgrade -y 'trial-*'
+elif [ "$kind" = flatpak ]; then
+  flatpak update --user -y --noninteractive --no-deps
 else
   pacman -Su --noconfirm
 fi
-expect trial-everywhere 2.0-1 "brought up to date with the system"
+expect "$package" 2.0-1 "brought up to date with the system"
 
 # From here on version 3.0 is given out in ways that must not be believed.
 for wrong in other-key no-signature changed-list changed-package; do
   serve "$wrong"
-  { refresh || true; get trial-everywhere || true; } </dev/null 2>&1 | tee /tmp/told
-  expect trial-everywhere 2.0-1 "refused: $wrong"
+  { refresh || true; get "$package" || true; } </dev/null 2>&1 | tee /tmp/told
+  expect "$package" 2.0-1 "refused: $wrong"
   grep -qE "${reason[$wrong]}" /tmp/told || { echo "FAILED: $wrong: refused for another reason" >&2; exit 1; }
 done
 
 # And in the right one, to be sure that it was for that.
 serve last
 refresh
-get trial-everywhere
-expect trial-everywhere 3.0-1 "taken once it is right"
+get "$package"
+expect "$package" 3.0-1 "taken once it is right"
 
 if [ "$kind" = apt ]; then
   eval "$(block apt-remove)"
@@ -156,4 +188,8 @@ elif [ "$kind" = dnf ]; then
   eval "$(block dnf-remove)"
   ! dnf repo list --all | grep -q drsprojects || { echo "FAILED: still there" >&2; exit 1; }
   echo "ok: removed with the commands of the page"
+elif [ "$kind" = flatpak ]; then
+  eval "$(block flatpak-remove)"
+  ! flatpak remotes --user | grep -q drsprojects || { echo "FAILED: still there" >&2; exit 1; }
+  expect "$package" 3.0-1 "removed with the commands of the page, and what was installed stays"
 fi

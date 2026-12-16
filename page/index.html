@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DRSProjects packages: apt, dnf and pacman repository</title>
+<title>DRSProjects packages: apt, dnf<!-- flatpak -->, Flatpak<!-- end --> and pacman repository</title>
 <meta name="description" content="The package repository of DRSProjects, for Debian, Ubuntu, Fedora and Arch Linux: its packages, its files and how to add it.">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,6 +23,7 @@ projects, are on <a href="https://drsprojects.app/">drsprojects.app</a>.</p>
 <dt>apt</dt><dd>$debian (amd64, arm64)</dd>
 <dt>dnf</dt><dd>$fedora (x86_64, aarch64)</dd>
 <dt>pacman</dt><dd>Arch Linux (x86_64, aarch64)</dd>
+<!-- flatpak --><dt>flatpak</dt><dd>Any distribution (x86_64, aarch64)</dd><!-- end -->
 <dt>Updated</dt><dd>$updated</dd>
 <dt>Signed by</dt><dd class="signed">$fingerprint</dd>
 </dl>
@@ -35,6 +36,7 @@ $apps
 <input type="radio" name="for" id="for-apt" checked><label for="for-apt">Debian, Ubuntu</label>
 <input type="radio" name="for" id="for-dnf"><label for="for-dnf">Fedora</label>
 <input type="radio" name="for" id="for-pacman"><label for="for-pacman">Arch Linux</label>
+<!-- flatpak --><input type="radio" name="for" id="for-flatpak"><label for="for-flatpak">Flatpak</label><!-- end -->
 
 <div class="panel apt">
 <p>For $debian. Open a terminal and paste these lines: they add the repository, once.</p>
@@ -84,6 +86,20 @@ sudo pacman -Syu</code></pre>
 <p>To remove the repository, take the lines of <code>[$name]</code> out of <code>/etc/pacman.conf</code>, then:</p>
 <pre><code>sudo pacman-key --delete $fingerprint</code></pre>
 </div>
+
+<!-- flatpak -->
+<div class="panel flatpak">
+<p>For any distribution with Flatpak. Open a terminal and paste these lines: they add the repository,
+once, and Flathub, where the runtimes come from.</p>
+<pre id="flatpak"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists $name $url/flatpak/$name.flatpakrepo</code></pre>
+<p>Then install what you want, for example:</p>
+<pre><code>flatpak install --user $name $flatpak</code></pre>
+<p>Or open the <code>.flatpakref</code> file of an application, in the list above, with your software centre.</p>
+<p>To remove the repository:</p>
+<pre id="flatpak-remove"><code>flatpak remote-delete --user --force $name</code></pre>
+</div>
+<!-- end -->
 </div>
 <p>What you installed stays when the repository is removed, without updates.</p>
 
@@ -94,13 +110,14 @@ sudo pacman -Syu</code></pre>
 <tr><td><a href="apt/">apt/</a></td><td>Debian and Ubuntu: lists in dists, packages in pool</td></tr>
 <tr><td><a href="rpm/">rpm/</a></td><td>Fedora: lists of each release, packages in pool</td></tr>
 <tr><td><a href="arch/">arch/</a></td><td>Arch Linux: lists and packages of each architecture</td></tr>
+<!-- flatpak --><tr><td><a href="flatpak/">flatpak/</a></td><td>Flatpak: a file that installs each application, and their repository</td></tr><!-- end -->
 <tr><td><a href="$name.asc">$name.asc</a></td><td>The public key, as text</td></tr>
 <tr><td><a href="$name.gpg">$name.gpg</a></td><td>The public key, as apt reads it</td></tr>
 </tbody>
 </table></div>
 
 <h2 id="key">Key</h2>
-<p>Everything here is signed, and apt, dnf and pacman refuse what is not. The fingerprint of the key is
+<p>Everything here is signed, and the package managers refuse what is not. The fingerprint of the key is
 <code>$fingerprint</code>.</p>
 
 <footer>

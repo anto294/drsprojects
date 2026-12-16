@@ -41,6 +41,16 @@ rpm() { # name, version, release
     --define "_rpmfilename %{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}.rpm" "$root/$1.spec"
 }
 
+bundle() { # name, version, architecture
+  local root="$work/flatpak-$1-$2-$3"
+  mkdir -p "$root/app/files" "$root/app/export"
+  echo "$2" > "$root/app/files/version"
+  printf '[Application]\nname=%s\nruntime=org.example.Platform/%s/1\nsdk=org.example.Sdk/%s/1\n' "$1" "$3" "$3" \
+    > "$root/app/metadata"
+  flatpak build-export --arch="$3" "$root/repo" "$root/app" stable >/dev/null
+  flatpak build-bundle --arch="$3" "$root/repo" "$out/${1##*.}-$3.flatpak" "$1" stable
+}
+
 out=$(realpath "$out")
 deb trial-everywhere "$version-1"
 for ending in debian13 ubuntu24.04 ubuntu26.04; do
@@ -51,6 +61,9 @@ rpm trial-everywhere "$version" 1
 for release in 44 45; do
   rpm trial-each "$version" "1.fc$release"
 done
-files=$(cd "$out" && printf '"%s",' *.deb *.zst *.rpm)
+for architecture in x86_64 aarch64; do
+  bundle org.example.trial "$version-1" "$architecture"
+done
+files=$(cd "$out" && printf '"%s",' *.deb *.zst *.rpm *.flatpak)
 printf '[{"name": "trial-everywhere", "version": "%s", "summary": "A <trial>", "page": "https://example.org", "files": [%s]}]\n' \
   "$version" "${files%,}" > "$out/apps.json"
