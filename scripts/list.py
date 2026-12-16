@@ -31,16 +31,23 @@ def row(path):
     return f'<tr><td><a href="{quote(name)}">{html.escape(name)}</a></td><td class="size">{size}</td></tr>'
 
 
+def is_ostree(folder):
+    """Whether a folder is the repository of Flatpak. Its folders are hundreds, with files named by
+    their sum, that nobody looks through: they get no page."""
+    return (folder / "objects").is_dir()
+
+
 def main():
     """Writes index.html in every folder under the first, which has the page of the repository."""
     if len(sys.argv) != 2 or not (Path(sys.argv[1]) / "index.html").is_file():
         sys.exit(__doc__)
     site = Path(sys.argv[1])
     model = string.Template((ROOT / "page/folder.html").read_text(encoding="utf-8"))
-    folders = [path for path in site.rglob("*") if path.is_dir()]
+    folders = [path for path in site.rglob("*") if path.is_dir() and not any(map(is_ostree, path.parents))]
     for folder in folders:
         inside = sorted(
-            (path for path in folder.iterdir() if path.name != "index.html"), key=lambda p: (p.is_file(), p.name)
+            (path for path in folder.iterdir() if path.name != "index.html" and not (is_ostree(folder) and path.is_dir())),
+            key=lambda p: (p.is_file(), p.name),
         )
         page = model.substitute(
             path=html.escape(f"/{folder.relative_to(site).as_posix()}/"), rows="\n".join(row(path) for path in inside)

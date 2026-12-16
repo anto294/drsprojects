@@ -40,6 +40,15 @@ class List(unittest.TestCase):
             ["../", "%3Cb%3E%26%2B.txt", "app-1.0-1.pkg.tar.zst", "app-1.0-1.pkg.tar.zst.sig"],
         )
 
+    def test_the_repository_of_flatpak_has_one_page_for_its_files_and_none_inside(self):
+        (self.site / "flatpak/repo/objects/ab").mkdir(parents=True)
+        (self.site / "flatpak/repo/objects/ab/cd.filez").write_text("")
+        (self.site / "flatpak/repo/summary").write_text("")
+        self.run_it()
+        self.assertEqual(self.links("flatpak"), ["../", "repo/"])
+        self.assertEqual(self.links("flatpak/repo"), ["../", "summary"])
+        self.assertEqual(list((self.site / "flatpak/repo/objects").rglob("index.html")), [])
+
     def test_sizes_are_readable_and_names_are_not_markup(self):
         self.run_it()
         page = (self.site / "arch/x86_64/index.html").read_text()

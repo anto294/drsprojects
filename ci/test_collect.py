@@ -65,6 +65,10 @@ class Collect(unittest.TestCase):
         others = ["app-1.0-1.leap16.0.x86_64.rpm", "app-1.0-1.tumbleweed.x86_64.rpm", "app-1.0-1.src.rpm"]
         self.assertEqual(self.collect(assets=(*ours, *others)), (0, sorted([*ours, "apps.json"])))
 
+    def test_the_bundles_of_flatpak_are_taken(self):
+        ours = ["app-aarch64.flatpak", "app-x86_64.flatpak"]
+        self.assertEqual(self.collect(assets=(*ours, "app.flatpakref", "app.flatpak")), (0, sorted([*ours, "apps.json"])))
+
     def test_the_page_of_an_application_is_the_one_told_or_else_its_repository(self):
         self.collect(page="https://example.org/app/")
         self.assertEqual(self.told[0]["page"], "https://example.org/app/")

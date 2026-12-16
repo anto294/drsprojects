@@ -60,6 +60,12 @@ jobs:
         with:
           name: unsigned
           path: site
+      - name: What signs the applications of Flatpak
+        run: |
+          if [ -d site/flatpak ]; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends flatpak ostree
+          fi
       - name: Sign, and check every signature
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
