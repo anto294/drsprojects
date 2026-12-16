@@ -38,10 +38,26 @@ if command -v apt-get >/dev/null; then
     [changed-list]="Hash Sum mismatch|unexpected size"
     [changed-package]="Hash Sum mismatch|unexpected size"
   )
+elif command -v dnf >/dev/null; then
+  kind=dnf
+  # With nothing kept of ours from before, as above: the lists of Fedora are large, and stay.
+  refresh() { rm -rf /var/cache/libdnf5/drsprojects-*; dnf makecache -y --repo drsprojects; }
+  # To dnf, installing what is there already is not bringing it up to date.
+  get() { dnf install -y "$@"; dnf upgrade -y "$@"; }
+  version() { rpm -q --queryformat '%{VERSION}-%{RELEASE}' "$1"; }
+  declare -A reason=(
+    [other-key]="Signing key not found"
+    [no-signature]="repomd.xml.asc"
+    [changed-list]="[Cc]hecksum"
+    [changed-package]="[Cc]hecksum"
+  )
 else
   kind=pacman
   pacman-key --init >/dev/null 2>&1
   pacman-key --populate >/dev/null 2>&1
+  # pacman looks for a key it does not know on a server of keys, over and over when that answers:
+  # there is none here.
+  echo "keyserver hkp://127.0.0.1:9" | tee -a /etc/pacman.d/gnupg/gpg.conf >>/etc/pacman.d/gnupg/dirmngr.conf
   refresh() { rm -f /var/cache/pacman/pkg/trial-*; pacman -Syy; }
   get() { pacman -S --noconfirm "$@"; }
   version() { pacman -Q "$1" | cut -d' ' -f2; }
@@ -55,9 +71,6 @@ fi
 
 expect() { # package, version, what it is for
   local found
-  # pacman looks for a key it does not know on a server of keys, over and over when that answers:
-  # there is none here.
-  echo "keyserver hkp://127.0.0.1:9" | tee -a /etc/pacman.d/gnupg/gpg.conf >>/etc/pacman.d/gnupg/dirmngr.conf
   found=$(version "$1")
   [ "$found" = "$2" ] || { echo "FAILED: $3: $1 is $found, not $2" >&2; exit 1; }
   # On a line of its own, whatever a program left unfinished.
@@ -70,12 +83,14 @@ if [ "$kind" = pacman ]; then
   # The only change: no question is answered here.
   commands=${commands/pacman -Syu/pacman -Syu --noconfirm}
 fi
-if [ "$kind" = apt ] && [ $# -eq 0 ]; then
-  # First on a system that is not served: it is told, and nothing is left for apt to read.
-  printf '%s\n' 'PRETTY_NAME="Nowhere 1"' 'VERSION_CODENAME=nowhere' >/tmp/os-release
+if [ "$kind" != pacman ] && [ $# -eq 0 ]; then
+  # First on a system that is not served: it is told, and nothing is left for apt or dnf to read.
+  printf '%s\n' 'PRETTY_NAME="Nowhere 1"' 'VERSION_CODENAME=nowhere' 'ID=nowhere' 'VERSION_ID=1' >/tmp/os-release
   elsewhere=${commands/"/etc/os-release"/"/tmp/os-release"}
   (set +eu +o pipefail; unset UBUNTU_CODENAME; eval "$elsewhere") 2>&1 | tee /tmp/told
-  [ ! -e /etc/apt/sources.list.d/drsprojects.sources ] || { echo "FAILED: sources for a system that is not served" >&2; exit 1; }
+  for file in /etc/apt/sources.list.d/drsprojects.sources /etc/yum.repos.d/drsprojects.repo; do
+    [ ! -e "$file" ] || { echo "FAILED: $file on a system that is not served" >&2; exit 1; }
+  done
   grep -q "Nowhere 1" /tmp/told || { echo "FAILED: a system that is not served is not told" >&2; exit 1; }
   echo "ok: a system that is not served is told"
 fi
@@ -97,6 +112,11 @@ if [ "$kind" = apt ]; then
   . /etc/os-release
   get trial-each
   expect trial-each "1.0-1~$ID$VERSION_ID" "the package made for this distribution"
+elif [ "$kind" = dnf ]; then
+  # shellcheck disable=SC1091  # Of the distribution the trial runs in.
+  . /etc/os-release
+  get trial-each
+  expect trial-each "1.0-1.fc$VERSION_ID" "the package made for this distribution"
 fi
 
 serve new
@@ -106,6 +126,9 @@ if [ "$kind" = apt ]; then
   ! grep -E '^Ign:.*localhost' /tmp/told || { echo "FAILED: a list is not there by its sum" >&2; exit 1; }
   echo "ok: the lists are there by their sum"
   apt-get upgrade -y
+elif [ "$kind" = dnf ]; then
+  # Not the rest of the system, which takes long and is not ours.
+  dnf upgrade -y 'trial-*'
 else
   pacman -Su --noconfirm
 fi
@@ -128,5 +151,9 @@ expect trial-everywhere 3.0-1 "taken once it is right"
 if [ "$kind" = apt ]; then
   eval "$(block apt-remove)"
   ! apt-cache policy trial-everywhere | grep -q localhost || { echo "FAILED: still there" >&2; exit 1; }
+  echo "ok: removed with the commands of the page"
+elif [ "$kind" = dnf ]; then
+  eval "$(block dnf-remove)"
+  ! dnf repo list --all | grep -q drsprojects || { echo "FAILED: still there" >&2; exit 1; }
   echo "ok: removed with the commands of the page"
 fi
