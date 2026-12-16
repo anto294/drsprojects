@@ -31,14 +31,15 @@ sys.exit(0 if told["provenance"] else missing)
 class Collect(unittest.TestCase):
     """One application, with one package."""
 
-    def collect(self, provenance=True, wanted=True, digest=None, assets=("app_1.0-1_amd64.deb", "SHA256SUMS")):
-        """Runs the script: how it ended, and the files it left."""
+    def collect(self, provenance=True, wanted=True, digest=None, assets=("app_1.0-1_amd64.deb", "SHA256SUMS"), page=None):
+        """Runs the script: how it ended, and the files it left. What it told of the application is in self.told."""
         with tempfile.TemporaryDirectory() as name:
             work = Path(name)
             (work / "scripts").mkdir()
             (work / "scripts/collect.py").write_bytes(COLLECT.read_bytes())
             (work / "repository.toml").write_text(
                 f'[[app]]\nrepository = "some/app"\nsummary = "An app"\nprovenance = {str(wanted).lower()}\n'
+                + (f'page = "{page}"\n' if page else "")
             )
             (work / "gh").write_text(GH)
             (work / "gh").chmod(0o755)
@@ -53,10 +54,17 @@ class Collect(unittest.TestCase):
                 text=True,
                 check=False,
             )
+            self.told = json.loads((work / "packages/apps.json").read_text())
             return ran.returncode, sorted(path.name for path in (work / "packages").iterdir())
 
     def test_the_packages_of_a_release_are_taken_and_nothing_else_of_it(self):
         self.assertEqual(self.collect(), (0, ["app_1.0-1_amd64.deb", "apps.json"]))
+
+    def test_the_page_of_an_application_is_the_one_told_or_else_its_repository(self):
+        self.collect(page="https://example.org/app/")
+        self.assertEqual(self.told[0]["page"], "https://example.org/app/")
+        self.collect()
+        self.assertEqual(self.told[0]["page"], "https://github.com/some/app")
 
     def test_an_application_with_no_release_is_passed_over(self):
         self.assertEqual(self.collect(assets=()), (0, ["apps.json"]))

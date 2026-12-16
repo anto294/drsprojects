@@ -70,7 +70,7 @@ def collect(app, folder):
         "name": repository.split("/")[1],
         "version": tag.removeprefix("v"),
         "summary": app["summary"],
-        "page": f"https://github.com/{repository}",
+        "page": app.get("page", f"https://github.com/{repository}"),
         "files": [asset["name"] for asset in packages],
     }
 
