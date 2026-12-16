@@ -1,6 +1,6 @@
 # drsprojects
 
-One package repository for the applications of [anto294](https://github.com/anto294): add it once, and `apt` or `pacman` installs them and keeps them up to date with the rest of the system.
+One package repository for the applications of [DRSProjects](https://drsprojects.app): add it once, and `apt` or `pacman` installs them and keeps them up to date with the rest of the system.
 
 It serves Debian 13, Ubuntu 24.04 and 26.04 (amd64 and arm64), and Arch Linux (x86_64, and aarch64 where an application has it). The commands to add it are on its page, which is made with the repository: [page/index.html](page/index.html) is its model.
 
@@ -25,8 +25,11 @@ There is no state: the site is made again, whole, from the releases. Only the la
    [[app]]
    repository = "anto294/name"
    summary = "One line for the page"
+   page = "https://drsprojects.app/name/"
    provenance = true
    ```
+
+   `page` is where its name leads on the page: without it, to its repository.
 
 `provenance = true` wants a step with `actions/attest-build-provenance` in the workflow that builds the packages, as in those of ups-gui and quickrest. It is what makes sure that a package was built by that repository from that tag; without it, who could change the files of a release would have them signed here.
 

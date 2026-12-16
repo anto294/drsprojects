@@ -19,6 +19,7 @@ resolute = { name = "Ubuntu 26.04", ending = "ubuntu26.04" }
 #
 #   repository   where it is on GitHub
 #   summary      one line for the page
+#   page         where its name on the page leads; without it, to its repository
 #   provenance   whether its packages carry a signed build provenance: then one without it, or
 #                with that of another repository, stops everything
 [[app]]
@@ -29,9 +30,11 @@ provenance = true
 [[app]]
 repository = "anto294/quickrest"
 summary = "Encrypted backups with restic and rclone, from a web page"
+page = "https://drsprojects.app/quickrest/"
 provenance = true
 
 [[app]]
 repository = "anto294/lhwmon"
 summary = "System information and live sensors of the computer"
+page = "https://drsprojects.app/lhwmon/"
 provenance = false
