@@ -41,4 +41,4 @@ provenance = true
 repository = "anto294/lhwmon"
 summary = "System information and live sensors of the computer"
 page = "https://drsprojects.app/lhwmon/"
-provenance = false
+provenance = true
