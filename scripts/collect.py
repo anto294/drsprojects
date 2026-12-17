@@ -21,11 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# The files of a release that are packages of ours. Of those for dnf, the ones for every distribution
-# and the ones for Fedora: name-1.0-1.x86_64.rpm, name-1.0-1.fc45.x86_64.rpm. Those for Flatpak are
-# bundles: name-x86_64.flatpak.
+# The files of a release that are packages of ours. Of the .rpm, the ones for every distribution and
+# the ones for Fedora and openSUSE: name-1.0-1.x86_64.rpm, name-1.0-1.fc45.x86_64.rpm,
+# name-1.0-1.leap16.0.x86_64.rpm, name-1.0-1.tumbleweed.x86_64.rpm. Those for Flatpak are bundles:
+# name-x86_64.flatpak.
 PACKAGE = re.compile(
-    r"[A-Za-z0-9][A-Za-z0-9._+-]*(\.deb|\.pkg\.tar\.zst|-[0-9]+(\.fc[0-9]+)?\.(x86_64|aarch64|noarch)\.rpm"
+    r"[A-Za-z0-9][A-Za-z0-9._+-]*(\.deb|\.pkg\.tar\.zst"
+    r"|-[0-9]+(\.fc[0-9]+|\.leap[0-9]+\.[0-9]+|\.tumbleweed)?\.(x86_64|aarch64|noarch)\.rpm"
     r"|-(x86_64|aarch64)\.flatpak)"
 )
 

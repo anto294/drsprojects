@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Signs a repository made by scripts/build.py: the lists of apt and of dnf, the packages and the
-# lists of pacman, the applications and the list of Flatpak. Then it checks every signature with the public key the repository gives out, as the
-# computers that use it will.
+# Signs a repository made by scripts/build.py: the lists of apt, those of dnf and zypper, the packages
+# and the lists of pacman, the applications and the list of Flatpak. Then it checks every signature
+# with the public key the repository gives out, as the computers that use it will.
 #
 #   SIGNING_KEY=... SIGNING_PASSPHRASE=... scripts/sign.sh site
 #

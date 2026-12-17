@@ -58,8 +58,8 @@ for ending in debian13 ubuntu24.04 ubuntu26.04; do
 done
 arch trial-everywhere "$version-1"
 rpm trial-everywhere "$version" 1
-for release in 44 45; do
-  rpm trial-each "$version" "1.fc$release"
+for ending in fc44 fc45 leap16.0 leap16.1 tumbleweed; do
+  rpm trial-each "$version" "1.$ending"
 done
 for architecture in x86_64 aarch64; do
   bundle org.example.trial "$version-1" "$architecture"

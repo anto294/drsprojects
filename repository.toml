@@ -8,8 +8,11 @@ name = "drsprojects"
 url = "https://packages.drsprojects.app"
 
 # The releases of Fedora served. A package made for one of them has it at the end of its release,
-# 1.0-1.fc45; one with no such ending goes to all of them.
+# 1.0-1.fc45; one with no such ending goes to all of them, and to openSUSE.
 fedora = ["44", "45"]
+
+# Those of openSUSE, by the same rule: 1.0-1.leap16.0, 1.0-1.tumbleweed.
+opensuse = ["leap16.0", "leap16.1", "tumbleweed"]
 
 # The releases of Debian and Ubuntu served, by codename, and how the version of a package made for
 # one of them ends: 1.0-1~debian13. A package with no such ending goes to all of them.

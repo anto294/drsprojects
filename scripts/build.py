@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the repository, for apt, dnf, pacman and Flatpak, and its page, from a folder of packages.
+"""Makes the repository, for apt, dnf, zypper, pacman and Flatpak, and its page, from a folder of packages.
 
     scripts/build.py packages site [--url http://localhost:8099]
 
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The architectures, by the name each family gives them.
 DEBIAN = ["amd64", "arm64"]
-FEDORA = ["x86_64", "aarch64"]
+RPM = ["x86_64", "aarch64"]
 ARCH = ["x86_64", "aarch64"]
 FLATPAK = ["x86_64", "aarch64"]
 
@@ -116,51 +116,80 @@ def build_apt(debs, config, url, site):
     return [fields(p) for p in paragraphs]
 
 
-def fedoras_of(release, fedoras):
-    """The releases of Fedora a package goes to, by how its own release ends."""
-    found = re.search(r"\.fc([0-9]+)$", release)
-    return [fedora for fedora in fedoras if not found or fedora == found[1]]
+def rpm_systems(config):
+    """The releases of Fedora and openSUSE served, by how the release of a package made for one ends:
+    the name of each, and its folder."""
+    systems = {f"fc{release}": (f"Fedora {release}", f"fedora/{release}") for release in config["fedora"]}
+    for release in config["opensuse"]:
+        name = "Tumbleweed" if release == "tumbleweed" else f"Leap {release.removeprefix('leap')}"
+        systems[release] = (f"openSUSE {name}", f"opensuse/{release}")
+    return systems
+
+
+def systems_of(release, systems):
+    """Those a package goes to, by how its own release ends."""
+    found = re.search(r"\.(fc[0-9]+|leap[0-9.]+|tumbleweed)$", release)
+    return [ending for ending in systems if not found or ending == found[1]]
 
 
 def build_rpm(rpms, config, url, site):
-    """The repository for dnf: every package once in pool/, and the lists of each release of Fedora."""
+    """The repository for dnf and zypper: every package once in pool/, and the lists of each release of
+    Fedora and openSUSE."""
     pool = site / "rpm" / "pool"
     pool.mkdir(parents=True)
+    systems = rpm_systems(config)
     packages = []
     for rpm in rpms:
         shutil.copy2(rpm, pool)
         told = run("rpm", "-qp", "--nosignature", "--queryformat", "%{RELEASE} %{ARCH}", str(rpm)).split()
-        packages.append({"file": rpm.name, "fedoras": fedoras_of(told[0], config["fedora"]), "architecture": told[1]})
-    if left := [p["file"] for p in packages if not p["fedoras"] or p["architecture"] not in (*FEDORA, "noarch")]:
-        sys.exit(f"for no release of Fedora of repository.toml: {', '.join(left)}")
-    for fedora in config["fedora"]:
-        for architecture in FEDORA:
-            folder = site / "rpm" / "fedora" / fedora / architecture
+        packages.append({"file": rpm.name, "systems": systems_of(told[0], systems), "architecture": told[1]})
+    if left := [p["file"] for p in packages if not p["systems"] or p["architecture"] not in (*RPM, "noarch")]:
+        sys.exit(f"for no release of Fedora or openSUSE of repository.toml: {', '.join(left)}")
+    for ending, (_, path) in systems.items():
+        for architecture in RPM:
+            folder = site / "rpm" / path / architecture
             folder.mkdir(parents=True)
             mine = [
                 p["file"]
                 for p in packages
-                if fedora in p["fedoras"] and p["architecture"] in (architecture, "noarch")
+                if ending in p["systems"] and p["architecture"] in (architecture, "noarch")
             ]
-            # The packages are not beside their list: it says where they are.
+            # The packages are not beside their list: it says where they are, to dnf with an address,
+            # which zypper does not read, and to zypper with the way there from the list.
+            where = ("--baseurl", f"{url}/rpm/pool/") if path.startswith("fedora/") else ("--location-prefix", "../../../pool/")
             with tempfile.NamedTemporaryFile("w", encoding="utf-8") as names:
                 names.write("".join(f"{name}\n" for name in mine))
                 names.flush()
                 run(
                     "createrepo_c", "--quiet", "--general-compress-type", "gz", "--pkglist", names.name,
-                    "--baseurl", f"{url}/rpm/pool/", "--outputdir", str(folder), str(pool),
+                    *where, "--outputdir", str(folder), str(pool),
                 )
-        # The packages are as their application published them, with no signature of ours: it is on
-        # the list, which has their sums, as for apt. The key is the one the computer has, not the
-        # one of the site, or who changes the site could give out theirs. A repository that cannot be
-        # reached does not stop the updates of the system.
-        (site / "rpm" / "fedora" / f"{fedora}.repo").write_text(
-            f"[{config['name']}]\nname={config['name']}\nbaseurl={url}/rpm/fedora/$releasever/$basearch\n"
-            f"enabled=1\nrepo_gpgcheck=1\ngpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-{config['name']}\n"
-            "skip_if_unavailable=1\n",
-            encoding="utf-8",
-        )
+        (site / "rpm" / f"{path}.repo").write_text(settings_of(path, config, url), encoding="utf-8")
     return packages
+
+
+def settings_of(path, config, url):
+    """The settings of the repository for a release of Fedora or openSUSE.
+
+    The packages are as their application published them, with no signature of ours: it is on the list,
+    which has their sums, as for apt. The key is the one the computer has, not the one of the site, or
+    who changes the site could give out theirs. The release is left to the computer to tell, so that
+    they stay right when it goes to the next."""
+    name = config["name"]
+    if path.startswith("fedora/"):
+        # A repository that cannot be reached does not stop the updates of the system.
+        return (
+            f"[{name}]\nname={name}\nbaseurl={url}/rpm/fedora/$releasever/$basearch\n"
+            f"enabled=1\nrepo_gpgcheck=1\ngpgcheck=0\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-{name}\n"
+            "skip_if_unavailable=1\n"
+        )
+    # Tumbleweed has no releases: the one it tells is the day. With gpgcheck, zypper lets a package in
+    # by the signature of its list.
+    folder = path if path.endswith("/tumbleweed") else "opensuse/leap$releasever"
+    return (
+        f"[{name}]\nname={name}\nbaseurl={url}/rpm/{folder}/$basearch\n"
+        "enabled=1\nautorefresh=1\ngpgcheck=1\nrepo_gpgcheck=1\n"
+    )
 
 
 def build_arch(packages, config, site):
@@ -238,14 +267,15 @@ def files_of(app, debian, rpms, flatpaks, config, site):
 
 
 def packages_of(app, debian, rpms, config):
-    """Those that are in the site as files, for apt, dnf and pacman."""
+    """Those that are in the site as files, for apt, dnf, zypper and pacman."""
+    systems = rpm_systems(config)
     for package in debian:
         if Path(package["Filename"]).name in app["files"]:
             suites = [config["suites"][codename]["name"] for codename in suites_of(package["Version"], config["suites"])]
             yield suites, package["Architecture"], f"apt/{package['Filename']}"
     for package in rpms:
         if package["file"] in app["files"]:
-            yield [f"Fedora {fedora}" for fedora in package["fedoras"]], package["architecture"], f"rpm/pool/{package['file']}"
+            yield [systems[ending][0] for ending in package["systems"]], package["architecture"], f"rpm/pool/{package['file']}"
     for name in app["files"]:
         if name.endswith(".pkg.tar.zst"):
             architecture = name.removesuffix(".pkg.tar.zst").rpartition("-")[2]
@@ -278,7 +308,8 @@ def build_page(apps, debian, rpms, flatpaks, config, url, key, site):
         fingerprint=fingerprint(key),
         apps="\n".join(packages) or "<p>Nothing yet.</p>",
         debian=", ".join(suite["name"] for suite in config["suites"].values()),
-        fedora=", ".join(f"Fedora {fedora}" for fedora in config["fedora"]),
+        fedora=", ".join(name for name, path in rpm_systems(config).values() if path.startswith("fedora/")),
+        opensuse=", ".join(name for name, path in rpm_systems(config).values() if path.startswith("opensuse/")),
         updated=f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
         example=escape(apps[0]["name"]) if apps else "NAME",
         flatpak=escape(flatpaks[0]["name"]) if flatpaks else "NAME",
@@ -321,7 +352,7 @@ def main():
     # GitHub Pages would pass the files through its own generator of sites.
     (args.site / ".nojekyll").touch()
     print(f"{args.site}: {len(list(args.packages.glob('*.deb')))} packages for apt, "
-          f"{len(rpms)} for dnf, {len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman, "
+          f"{len(rpms)} for dnf and zypper, {len(list(args.packages.glob('*.pkg.tar.zst')))} for pacman, "
           f"{len(flatpaks)} for Flatpak")
 
 
