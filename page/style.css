@@ -41,13 +41,33 @@ h2 { margin: 56px 0 14px; font-size: 1.4rem; line-height: 1.25; }
 .about dd { margin: 0; overflow-wrap: anywhere; }
 .signed { color: var(--ok); }
 
-/* The packages, and the files of a folder */
-.package { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-.package header { padding: 16px 20px; }
-.package h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font: 700 1.15rem var(--mono); }
-.package h3 span { color: var(--ok); font-size: .95rem; font-weight: 500; }
-.package p { margin: 4px 0 0; color: var(--muted); }
-@media (min-width: 900px) { .package td.file { white-space: nowrap; } }
+/* What is closed until it is asked for: the packages, how to add the repository, its files */
+.blocks { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.blocks > p { padding-inline: 20px; }
+details + details, details details { border-top: 1px solid var(--border); }
+summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; position: relative; padding: 13px 20px 13px 44px;
+  cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; position: absolute; left: 21px; top: 1.45em; width: 7px; height: 7px; margin-top: -2px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
+details[open] > summary::before { transform: rotate(45deg); }
+summary:hover { background: var(--surface-2); }
+summary:focus-visible { outline-offset: -3px; }
+summary h3, summary h4 { margin: 0; font-size: 1.02rem; font-weight: 650; }
+summary h4 { font-size: .95rem; }
+summary b { color: var(--ok); font: 500 .92rem var(--mono); }
+summary span { color: var(--muted); font-size: .92rem; }
+.package > summary h3 { font: 700 1.1rem var(--mono); }
+.package > p { margin: 0; padding: 0 20px 13px 44px; }
+.package details > summary { padding-left: 68px; }
+.package details > summary::before { left: 45px; }
+.add details > :not(summary) { margin-inline: 20px; }
+.add details > p { max-width: 70ch; margin-block: 12px; }
+.add details > :last-child { margin-bottom: 20px; }
+.add pre { background: var(--bg); }
+
+/* The files */
+@media (min-width: 900px) { td.file { white-space: nowrap; } }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { padding: 8px 20px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
 th { background: var(--surface-2); color: var(--muted); font-size: .85rem; font-weight: 500; }
@@ -58,17 +78,6 @@ tbody tr:hover { background: var(--surface-2); }
 .folder tr:first-child th { border-top: 0; }
 .path { margin: 36px 0 18px; font: 700 1.2rem/1.4 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; }
 
-/* How to add it: one distribution at a time */
-.tabs input { position: absolute; opacity: 0; }
-.tabs label { display: inline-block; padding: 10px 16px; border: 1px solid transparent; border-radius: 8px; color: var(--muted);
-  font-weight: 600; cursor: pointer; }
-.tabs label:hover { color: var(--text); }
-.tabs input:checked + label { background: var(--surface); border-color: var(--border); color: var(--text); }
-.tabs input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tabs:has(#for-apt:checked) .panel:not(.apt), .tabs:has(#for-dnf:checked) .panel:not(.dnf),
-.tabs:has(#for-zypper:checked) .panel:not(.zypper), .tabs:has(#for-pacman:checked) .panel:not(.pacman),
-.tabs:has(#for-flatpak:checked) .panel:not(.flatpak) { display: none; }
-.panel > p { max-width: 70ch; }
 pre { margin: 12px 0; padding: 14px 16px; overflow-x: auto; background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; font-size: .875rem; line-height: 1.65; }
 p code, dd code { overflow-wrap: anywhere; }
@@ -77,6 +86,7 @@ footer { margin-top: 64px; padding: 22px 0 40px; border-top: 1px solid var(--bor
 footer p { margin: 0; }
 
 @media (max-width: 680px) {
+  summary > span { flex-basis: 100%; }
   html { scroll-padding-top: 12px; }
   .top { position: static; }
   .top .wrap { flex-wrap: wrap; gap: 0 16px; padding-block: 8px; }
@@ -85,9 +95,9 @@ footer p { margin: 0; }
   .about { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .about dd { margin-bottom: 8px; }
   .package thead { display: none; }
-  .package tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+  .package tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
   .package td { padding: 0; border: 0; }
-  .package td.file { grid-column: 1 / -1; order: 3; }
-  .package td.architecture { display: none; }
-  .tabs label { padding: 10px; font-size: .92rem; }
+  .package td.file { grid-column: 1 / -1; order: 4; }
+  .package details > summary { padding-left: 56px; }
+  .package details > summary::before { left: 33px; }
 }

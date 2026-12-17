@@ -282,23 +282,56 @@ def packages_of(app, debian, rpms, config):
             yield ["Arch Linux"], architecture, f"arch/{ARCH[0] if architecture == 'any' else architecture}/{name}"
 
 
+# The blocks of the page an application has its files in, by the first word of the systems they are for.
+FAMILIES = {
+    "Debian": "Debian, Ubuntu", "Ubuntu": "Debian, Ubuntu", "Fedora": "Fedora", "openSUSE": "openSUSE",
+    "Arch": "Arch Linux", "Flatpak": "Flatpak",
+}
+
+
+def families_of(files):
+    """The files of an application by family of systems: one for two families is in both."""
+    families = {}
+    for systems, *file in files:
+        mine = {}
+        for system in systems:
+            mine.setdefault(FAMILIES[system.split()[0]], []).append(system)
+        for family, names in mine.items():
+            families.setdefault(family, []).append((names, *file))
+    return families
+
+
+def package_block(app, files):
+    """An application on the page: a closed block, with one in it for each family of systems."""
+    escape = html.escape
+    blocks = []
+    for family, mine in families_of(files).items():
+        # Which of them, without the name of the family over again.
+        systems = list(dict.fromkeys(system for names, *_ in mine for system in names))
+        which = ", ".join(system.removeprefix(family).strip() for system in systems if system != family)
+        rows = "\n".join(
+            f'<tr><td>{escape(", ".join(names))}</td><td>{escape(architecture)}</td>'
+            f'<td class="file"><a href="{escape(quote(path))}">{escape(Path(path).name)}</a></td>'
+            f'<td class="size">{size_of(size)}</td></tr>'
+            for names, architecture, path, size in mine
+        )
+        blocks.append(
+            f'<details>\n<summary><h4>{escape(family)}</h4> <span>{escape(which)}</span></summary>\n'
+            '<table>\n<thead><tr><th scope="col">For</th><th scope="col">Architecture</th><th scope="col">File</th>'
+            f'<th scope="col" class="size">Size</th></tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>\n</details>'
+        )
+    inside = "\n".join(blocks)
+    return (
+        f'<details class="package">\n<summary><h3>{escape(app["name"])}</h3> <b>{escape(app["version"])}</b> '
+        f'<span>{escape(app["summary"])}</span></summary>\n'
+        f'<p><a href="{escape(app["page"])}">What {escape(app["name"])} does</a></p>\n{inside}\n</details>'
+    )
+
+
 def build_page(apps, debian, rpms, flatpaks, config, url, key, site):
     """The page, with what there is and how to use it."""
     escape = html.escape
-    packages = []
-    for app in apps:
-        rows = "\n".join(
-            f'<tr><td>{escape(", ".join(systems))}</td><td class="architecture">{escape(architecture)}</td>'
-            f'<td class="file"><a href="{escape(quote(path))}">{escape(Path(path).name)}</a></td>'
-            f'<td class="size">{size_of(size)}</td></tr>'
-            for systems, architecture, path, size in files_of(app, debian, rpms, flatpaks, config, site)
-        )
-        packages.append(
-            f'<section class="package">\n<header><h3><a href="{escape(app["page"])}">{escape(app["name"])}</a> '
-            f'<span>{escape(app["version"])}</span></h3><p>{escape(app["summary"])}</p></header>\n'
-            '<table>\n<thead><tr><th scope="col">For</th><th scope="col">Architecture</th><th scope="col">File</th>'
-            f'<th scope="col" class="size">Size</th></tr></thead>\n<tbody>\n{rows}\n</tbody>\n</table>\n</section>'
-        )
+    packages = [package_block(app, files_of(app, debian, rpms, flatpaks, config, site)) for app in apps]
     model = (ROOT / "page/index.html").read_text(encoding="utf-8")
     # What is between these two is there only with something for Flatpak.
     model = re.sub(r"<!-- flatpak -->(.*?)<!-- end -->", r"\1" if flatpaks else "", model, flags=re.DOTALL)
