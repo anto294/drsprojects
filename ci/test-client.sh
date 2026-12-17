@@ -182,14 +182,14 @@ expect "$package" 3.0-1 "taken once it is right"
 
 if [ "$kind" = apt ]; then
   eval "$(block apt-remove)"
-  ! apt-cache policy trial-everywhere | grep -q localhost || { echo "FAILED: still there" >&2; exit 1; }
+  [[ "$(apt-cache policy trial-everywhere)" != *localhost* ]] || { echo "FAILED: still there" >&2; exit 1; }
   echo "ok: removed with the commands of the page"
 elif [ "$kind" = dnf ]; then
   eval "$(block dnf-remove)"
-  ! dnf repo list --all | grep -q drsprojects || { echo "FAILED: still there" >&2; exit 1; }
+  [[ "$(dnf repo list --all)" != *drsprojects* ]] || { echo "FAILED: still there" >&2; exit 1; }
   echo "ok: removed with the commands of the page"
 elif [ "$kind" = flatpak ]; then
   eval "$(block flatpak-remove)"
-  ! flatpak remotes --user | grep -q drsprojects || { echo "FAILED: still there" >&2; exit 1; }
+  [[ "$(flatpak remotes --user)" != *drsprojects* ]] || { echo "FAILED: still there" >&2; exit 1; }
   expect "$package" 3.0-1 "removed with the commands of the page, and what was installed stays"
 fi
