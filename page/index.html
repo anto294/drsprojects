@@ -20,28 +20,20 @@ of your system, which keeps them up to date with everything else. What each of t
 projects, are on <a href="https://drsprojects.app/">drsprojects.app</a>.</p>
 <dl class="about">
 <dt>Origin</dt><dd>$name</dd>
-<dt>apt</dt><dd>$debian (amd64, arm64)</dd>
-<dt>dnf</dt><dd>$fedora (x86_64, aarch64)</dd>
-<dt>zypper</dt><dd>$opensuse (x86_64, aarch64)</dd>
-<dt>pacman</dt><dd>Arch Linux (x86_64, aarch64)</dd>
-<!-- flatpak --><dt>flatpak</dt><dd>Any distribution (x86_64, aarch64)</dd><!-- end -->
 <dt>Updated</dt><dd>$updated</dd>
 <dt>Signed by</dt><dd class="signed">$fingerprint</dd>
 </dl>
 
 <h2 id="packages">Packages</h2>
+<div class="blocks">
 $apps
+</div>
 
 <h2 id="add">Add the repository</h2>
-<div class="tabs">
-<input type="radio" name="for" id="for-apt" checked><label for="for-apt">Debian, Ubuntu</label>
-<input type="radio" name="for" id="for-dnf"><label for="for-dnf">Fedora</label>
-<input type="radio" name="for" id="for-zypper"><label for="for-zypper">openSUSE</label>
-<input type="radio" name="for" id="for-pacman"><label for="for-pacman">Arch Linux</label>
-<!-- flatpak --><input type="radio" name="for" id="for-flatpak"><label for="for-flatpak">Flatpak</label><!-- end -->
-
-<div class="panel apt">
-<p>For $debian. Open a terminal and paste these lines: they add the repository, once.</p>
+<div class="blocks add">
+<details name="add">
+<summary><h3>Debian, Ubuntu</h3> <span>$debian (amd64, arm64)</span></summary>
+<p>Open a terminal and paste these lines: they add the repository, once.</p>
 <pre id="apt"><code>. /etc/os-release
 wget -qO- $url/$name.gpg | sudo tee /etc/apt/keyrings/$name.gpg &gt; /dev/null
 if sources=$$(wget -qO- $url/apt/$${UBUNTU_CODENAME:-$$VERSION_CODENAME}.sources); then
@@ -55,10 +47,11 @@ fi</code></pre>
 <p>To remove the repository:</p>
 <pre id="apt-remove"><code>sudo rm /etc/apt/sources.list.d/$name.sources /etc/apt/keyrings/$name.gpg
 sudo apt update</code></pre>
-</div>
+</details>
 
-<div class="panel dnf">
-<p>For $fedora. Open a terminal and paste these lines: they add the repository, once.</p>
+<details name="add">
+<summary><h3>Fedora</h3> <span>$fedora (x86_64, aarch64)</span></summary>
+<p>Open a terminal and paste these lines: they add the repository, once.</p>
 <pre id="dnf"><code>. /etc/os-release
 if repo=$$(curl -fsS $url/rpm/$$ID/$$VERSION_ID.repo); then
   curl -fsS $url/$name.asc | sudo tee /etc/pki/rpm-gpg/RPM-GPG-KEY-$name &gt; /dev/null
@@ -74,10 +67,11 @@ is their list, which has the sum of each one, and dnf does check that.</p>
 <p>To remove the repository:</p>
 <pre id="dnf-remove"><code>sudo rm /etc/yum.repos.d/$name.repo
 sudo rm /etc/pki/rpm-gpg/RPM-GPG-KEY-$name</code></pre>
-</div>
+</details>
 
-<div class="panel zypper">
-<p>For $opensuse. Open a terminal and paste these lines: they add the repository, once, and its
+<details name="add">
+<summary><h3>openSUSE</h3> <span>$opensuse (x86_64, aarch64)</span></summary>
+<p>Open a terminal and paste these lines: they add the repository, once, and its
 <a href="#key">key</a>.</p>
 <pre id="zypper"><code>. /etc/os-release
 case $$ID in *-leap) system=leap$$VERSION_ID ;; *) system=$${ID#opensuse-} ;; esac
@@ -92,9 +86,10 @@ fi</code></pre>
 <p>To remove the repository:</p>
 <pre id="zypper-remove"><code>sudo zypper removerepo $name
 sudo rpmkeys --delete $$(rpmkeys --list | sed -n 's/: $name .*//p')</code></pre>
-</div>
+</details>
 
-<div class="panel pacman">
+<details name="add">
+<summary><h3>Arch Linux</h3> <span>x86_64, aarch64</span></summary>
 <p>Open a terminal and paste these lines: they add the repository, once.</p>
 <pre id="pacman"><code>curl -sSo /tmp/$name.asc $url/$name.asc
 sudo pacman-key --add /tmp/$name.asc
@@ -105,11 +100,12 @@ sudo pacman -Syu</code></pre>
 <pre><code>sudo pacman -S $example</code></pre>
 <p>To remove the repository, take the lines of <code>[$name]</code> out of <code>/etc/pacman.conf</code>, then:</p>
 <pre><code>sudo pacman-key --delete $fingerprint</code></pre>
-</div>
+</details>
 
 <!-- flatpak -->
-<div class="panel flatpak">
-<p>For any distribution with Flatpak. Open a terminal and paste these lines: they add the repository,
+<details name="add">
+<summary><h3>Flatpak</h3> <span>Any distribution (x86_64, aarch64)</span></summary>
+<p>Open a terminal and paste these lines: they add the repository,
 once, and Flathub, where the runtimes come from.</p>
 <pre id="flatpak"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists $name $url/flatpak/$name.flatpakrepo</code></pre>
@@ -118,13 +114,15 @@ flatpak remote-add --user --if-not-exists $name $url/flatpak/$name.flatpakrepo</
 <p>Or open the <code>.flatpakref</code> file of an application, in the list above, with your software centre.</p>
 <p>To remove the repository:</p>
 <pre id="flatpak-remove"><code>flatpak remote-delete --user --force $name</code></pre>
-</div>
+</details>
 <!-- end -->
 </div>
 <p>What you installed stays when the repository is removed, without updates.</p>
 
 <h2 id="files">Files</h2>
-<div class="folder"><table>
+<div class="blocks"><details>
+<summary><h3>The folders</h3> <span>The lists, the packages and the key, as they are</span></summary>
+<table>
 <thead><tr><th scope="col">Name</th><th scope="col">What it is</th></tr></thead>
 <tbody>
 <tr><td><a href="apt/">apt/</a></td><td>Debian and Ubuntu: lists in dists, packages in pool</td></tr>
@@ -134,7 +132,8 @@ flatpak remote-add --user --if-not-exists $name $url/flatpak/$name.flatpakrepo</
 <tr><td><a href="$name.asc">$name.asc</a></td><td>The public key, as text</td></tr>
 <tr><td><a href="$name.gpg">$name.gpg</a></td><td>The public key, as apt reads it</td></tr>
 </tbody>
-</table></div>
+</table>
+</details></div>
 
 <h2 id="key">Key</h2>
 <p>Everything here is signed, and the package managers refuse what is not. The fingerprint of the key is
