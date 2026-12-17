@@ -61,8 +61,11 @@ class Collect(unittest.TestCase):
         self.assertEqual(self.collect(), (0, ["app_1.0-1_amd64.deb", "apps.json"]))
 
     def test_the_rpm_packages_of_other_distributions_are_left_out(self):
-        ours = ["app-1.0-1.fc45.x86_64.rpm", "app-1.0-1.noarch.rpm", "app-1.0-1.x86_64.rpm"]
-        others = ["app-1.0-1.leap16.0.x86_64.rpm", "app-1.0-1.tumbleweed.x86_64.rpm", "app-1.0-1.src.rpm"]
+        ours = [
+            "app-1.0-1.fc45.x86_64.rpm", "app-1.0-1.leap16.0.x86_64.rpm", "app-1.0-1.noarch.rpm",
+            "app-1.0-1.tumbleweed.aarch64.rpm", "app-1.0-1.x86_64.rpm",
+        ]
+        others = ["app-1.0-1.el10.x86_64.rpm", "app-1.0-1.mga9.x86_64.rpm", "app-1.0-1.src.rpm"]
         self.assertEqual(self.collect(assets=(*ours, *others)), (0, sorted([*ours, "apps.json"])))
 
     def test_the_bundles_of_flatpak_are_taken(self):

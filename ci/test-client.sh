@@ -68,6 +68,18 @@ elif command -v apt-get >/dev/null; then
     [changed-list]="Hash Sum mismatch|unexpected size"
     [changed-package]="Hash Sum mismatch|unexpected size"
   )
+elif command -v zypper >/dev/null; then
+  kind=zypper
+  zypper() { command zypper --non-interactive "$@"; }
+  refresh() { rm -rf /var/cache/zypp/{raw,solv,packages}/drsprojects; zypper refresh drsprojects; }
+  get() { zypper install --no-recommends "$@"; }
+  version() { rpm -q --queryformat '%{VERSION}-%{RELEASE}' "$1"; }
+  declare -A reason=(
+    [other-key]="signed with an unknown key"
+    [no-signature]="is unsigned"
+    [changed-list]="[Dd]igest|exceeded the expected filesize"
+    [changed-package]="[Dd]igest"
+  )
 elif command -v dnf >/dev/null; then
   kind=dnf
   # With nothing kept of ours from before, as above: the lists of Fedora are large, and stay.
@@ -113,12 +125,13 @@ if [ "$kind" = pacman ]; then
   # The only change: no question is answered here.
   commands=${commands/pacman -Syu/pacman -Syu --noconfirm}
 fi
-if [[ "$kind" = @(apt|dnf) ]] && [ $# -eq 0 ]; then
-  # First on a system that is not served: it is told, and nothing is left for apt or dnf to read.
+if [[ "$kind" = @(apt|dnf|zypper) ]] && [ $# -eq 0 ]; then
+  # First on a system that is not served: it is told, and nothing is left for its package manager to read.
   printf '%s\n' 'PRETTY_NAME="Nowhere 1"' 'VERSION_CODENAME=nowhere' 'ID=nowhere' 'VERSION_ID=1' >/tmp/os-release
   elsewhere=${commands/"/etc/os-release"/"/tmp/os-release"}
   (set +eu +o pipefail; unset UBUNTU_CODENAME; eval "$elsewhere") 2>&1 | tee /tmp/told
-  for file in /etc/apt/sources.list.d/drsprojects.sources /etc/yum.repos.d/drsprojects.repo; do
+  for file in /etc/apt/sources.list.d/drsprojects.sources /etc/yum.repos.d/drsprojects.repo \
+    /etc/zypp/repos.d/drsprojects.repo; do
     [ ! -e "$file" ] || { echo "FAILED: $file on a system that is not served" >&2; exit 1; }
   done
   grep -q "Nowhere 1" /tmp/told || { echo "FAILED: a system that is not served is not told" >&2; exit 1; }
@@ -147,6 +160,13 @@ elif [ "$kind" = dnf ]; then
   . /etc/os-release
   get trial-each
   expect trial-each "1.0-1.fc$VERSION_ID" "the package made for this distribution"
+elif [ "$kind" = zypper ]; then
+  # shellcheck disable=SC1091  # Of the distribution the trial runs in.
+  . /etc/os-release
+  ending=tumbleweed
+  [ "$ID" != opensuse-leap ] || ending="leap$VERSION_ID"
+  get trial-each
+  expect trial-each "1.0-1.$ending" "the package made for this distribution"
 fi
 
 serve new
@@ -159,6 +179,8 @@ if [ "$kind" = apt ]; then
 elif [ "$kind" = dnf ]; then
   # Not the rest of the system, which takes long and is not ours.
   dnf upgrade -y 'trial-*'
+elif [ "$kind" = zypper ]; then
+  zypper update --no-recommends 'trial-*'
 elif [ "$kind" = flatpak ]; then
   flatpak update --user -y --noninteractive --no-deps
 else
@@ -188,6 +210,11 @@ elif [ "$kind" = dnf ]; then
   eval "$(block dnf-remove)"
   [[ "$(dnf repo list --all)" != *drsprojects* ]] || { echo "FAILED: still there" >&2; exit 1; }
   echo "ok: removed with the commands of the page"
+elif [ "$kind" = zypper ]; then
+  eval "$(block zypper-remove)"
+  [[ "$(zypper repos)" != *drsprojects* ]] || { echo "FAILED: still there" >&2; exit 1; }
+  [[ "$(rpmkeys --list)" != *drsprojects* ]] || { echo "FAILED: its key is still there" >&2; exit 1; }
+  echo "ok: removed with the commands of the page, its key too"
 elif [ "$kind" = flatpak ]; then
   eval "$(block flatpak-remove)"
   [[ "$(flatpak remotes --user)" != *drsprojects* ]] || { echo "FAILED: still there" >&2; exit 1; }

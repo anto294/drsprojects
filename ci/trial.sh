@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 engine=$(command -v podman || command -v docker)
 port=8099
 url="http://localhost:$port"
-images="debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:44 fedora:45 archlinux:latest"
+images="debian:trixie ubuntu:24.04 ubuntu:26.04 fedora:44 fedora:45 archlinux:latest opensuse/leap:16.0 opensuse/leap:16.1 opensuse/tumbleweed:latest"
 [ $# -gt 0 ] || images+=" flatpak"
 read -ra images <<<"${IMAGES:-$images}"
 
@@ -78,7 +78,7 @@ else
       cp trial/last/arch/$dir/*.pkg.tar.zst* trial/last/arch/$dir/drsprojects.db trial/last/arch/$dir/drsprojects.files \
         trial/changed-list/arch/$dir/
     done
-    # Those of dnf have their own sum in the name: what is in them changes, and the name stays.
+    # Those of dnf and zypper have their own sum in the name: what is in them changes, and the name stays.
     for list in $(cd trial/new && find rpm -path "*/repodata/*-*"); do
       cp "trial/last/$(dirname "$list")"/*-"${list##*-}" "trial/changed-list/$list"
     done
@@ -110,9 +110,11 @@ for image in "${images[@]}"; do
   echo "== $image"
   kind=
   [ "$image" != flatpak ] || { kind=flatpak; image=debian:trixie; }
-  log="trial/${kind:-${image//:/-}}.log"
+  log="trial/${kind:-${image//[:\/]/-}}.log"
+  # Those of openSUSE are under its own name.
+  [[ "$image" = */* ]] || image="library/$image"
   if timeout --kill-after 10 900 "$engine" run --rm --network host --env KIND="$kind" --volume "$PWD:/src" --workdir /src \
-    "docker.io/library/$image" bash ci/test-client.sh trial "$@" >"$log" 2>&1; then
+    "docker.io/$image" bash ci/test-client.sh trial "$@" >"$log" 2>&1; then
     grep -E "^(ok|installed): " "$log"
   else
     failed=1
