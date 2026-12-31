@@ -32,6 +32,7 @@ resolute = { name = "Ubuntu 26.04", ending = "ubuntu26.04" }
 [[app]]
 repository = "anto294/ups-gui"
 summary = "Monitors a UPS managed by NUT: tray icon, notifications, history of the blackouts, shutdown"
+page = "https://drsprojects.app/ups-gui/"
 provenance = true
 
 [[app]]
